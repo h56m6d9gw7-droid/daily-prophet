@@ -1,4 +1,3 @@
-import html
 import json
 import os
 from pathlib import Path
@@ -6,78 +5,124 @@ import re
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parent.parent
 EDITION_PATH = ROOT / "edition.json"
-
-DIRECT_RSS_URLS = [
-    "https://www.vrt.be/vrtnws/nl.rss.articles.xml",
-    "https://vrt.be/vrtnws/nl.rss.articles.xml",
-    "https://vrtnws.be/nl.rss.articles.xml",
-]
-
-BACKUP_RSS_URLS = [
-    "https://news.google.com/rss/search?q=site:vrt.be/vrtnws&hl=nl&gl=BE&ceid=BE:nl",
-]
-
-GEMINI_MODELS = [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-1.5-flash",
-]
+VRT_RSS_URL = "https://www.vrt.be/vrtnws/nl.rss.articles.xml"
 
 
-def _clean_text(raw: str) -> str:
-    txt = re.sub(r"<[^>]+>", " ", raw or "")
-    txt = html.unescape(txt)
-    txt = re.sub(r"\s+", " ", txt).strip()
-    txt = re.sub(r"\s+VRT$", "", txt).strip()
-    return txt
+def _local_tag(tag: str) -> str:
+    return tag.split("}", 1)[-1] if "}" in tag else tag
 
 
-def _parse_rss(xml_bytes: bytes, limit: int) -> list[dict]:
-    root = ET.fromstring(xml_bytes)
-    items = []
-    for item in root.findall(".//item")[:limit]:
-        title = _clean_text(item.findtext("title") or "")
-        desc = _clean_text(item.findtext("description") or "")
-        if title or desc:
-            items.append({"title": title, "description": desc})
-    return items
+def fetch_vrt_top_articles(limit: int = 3, max_chars_per_article: int = 1800) -> list[dict]:
+    req = urllib.request.Request(VRT_RSS_URL, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        xml_data = resp.read()
+    root = ET.fromstring(xml_data)
+
+    # Werkt voor zowel Atom (<entry>) als RSS (<item>)
+    nodes = [el for el in root.iter() if _local_tag(el.tag) in ("entry", "item")][:limit]
+    print(f"Root tag: {root.tag} | Gevonden nodes: {len(nodes)}")
+
+    articles = []
+    for node in nodes:
+        title = ""
+        desc = ""
+        link = ""
+
+        for child in node:
+            t = _local_tag(child.tag)
+            if t == "title" and child.text:
+                title = child.text.strip()
+            elif t in ("summary", "description", "content") and child.text and not desc:
+                desc = BeautifulSoup(child.text, "html.parser").get_text(" ", strip=True)
+            elif t == "link":
+                if child.attrib.get("href"):
+                    link = child.attrib["href"].strip()
+                elif child.text:
+                    link = child.text.strip()
+
+        body_text = desc
+        if link:
+            try:
+                a_req = urllib.request.Request(link, headers={"User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(a_req, timeout=10) as a_resp:
+                    html = a_resp.read()
+                soup = BeautifulSoup(html, "html.parser")
+                paragraphs = [
+                    p.get_text(" ", strip=True)
+                    for p in soup.select("article p, main p")
+                    if len(p.get_text(strip=True)) > 40
+                ]
+                if paragraphs:
+                    body_text = " ".join(paragraphs)
+            except Exception as exc:
+                print(f"Artikeltekst overgeslagen ({link}): {exc}")
+
+        body_text = re.sub(r"\s+", " ", body_text)[:max_chars_per_article]
+        if title:
+            articles.append({"title": title, "text": body_text, "source": "VRT NWS", "link": link})
+    return articles
 
 
-def fetch_vrt_items(limit: int = 5) -> list[dict]:
-    headers = {
-        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-        "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
-        "Accept-Language": "nl-BE,nl;q=0.9,en;q=0.8",
-        "Referer": "https://www.vrt.be/vrtnws/nl.html",
+def pick_gemini_model(api_key: str) -> str:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models?key={urllib.parse.quote(api_key)}"
+    with urllib.request.urlopen(url, timeout=15) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+
+    usable = []
+    for m in data.get("models", []):
+        methods = m.get("supportedGenerationMethods", [])
+        name = m.get("name", "")
+        if "generateContent" in methods and name:
+            short = name.replace("models/", "")
+            usable.append(short)
+
+    for preferred in ("flash", "pro"):
+        for name in usable:
+            if preferred in name.lower():
+                print(f"Gekozen Gemini-model: {name}")
+                return name
+
+    if usable:
+        print(f"Gekozen Gemini-model (eerste beschikbare): {usable[0]}")
+        return usable[0]
+    raise RuntimeError("Geen Gemini-modellen met generateContent gevonden voor deze API-key.")
+
+
+def editor_with_gemini(articles: list[dict], api_key: str) -> dict:
+    model = pick_gemini_model(api_key)
+    prompt = (
+        "Je bent de redacteur van The Daily Prophet (in het Engels voor de krant, met Muggle-titels behouden). "
+        "Maak op basis van deze VRT NWS-artikelen een JSON-object met exact deze sleutels: "
+        "A1_HEADLINE, A1_SUBHEADLINE, A1_ILLUSTRATION, A1_CAPTION, A1_BODY, "
+        "A2_HEADLINE, A2_BODY, A3_HEADLINE, A3_BODY, CANON_HEADLINE, CANON_BODY, FLUFF_HEADLINE, FLUFF_BODY. "
+        "Schrijf volwaardige, korte nieuwsberichten in A1_BODY, A2_BODY en A3_BODY (geen losse kop). "
+        "Zet '[vrt]' aan het einde van A1_BODY, A2_BODY en A3_BODY. "
+        "Zet GEEN '[vrt]' bij CANON_BODY of FLUFF_BODY. "
+        "Geef alleen geldige JSON terug.\n\n"
+        f"VRT artikelen:\n{json.dumps(articles, ensure_ascii=False)}"
+    )
+    payload = {
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"responseMimeType": "application/json"},
     }
-
-    for url in DIRECT_RSS_URLS:
-        try:
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                items = _parse_rss(resp.read(), limit)
-            if items:
-                print(f"VRT RSS ok ({len(items)} items) via {url}")
-                return items
-            print(f"VRT RSS leeg via {url}")
-        except Exception as exc:
-            print(f"VRT RSS fout via {url}: {type(exc).__name__}: {exc}")
-
-    for url in BACKUP_RSS_URLS:
-        try:
-            req = urllib.request.Request(url, headers={"User-Agent": headers["User-Agent"]})
-            with urllib.request.urlopen(req, timeout=15) as resp:
-                items = _parse_rss(resp.read(), limit)
-            if items:
-                print(f"VRT back-up ok ({len(items)} items) via Google News RSS")
-                return items
-        except Exception as exc:
-            print(f"VRT back-up fout: {type(exc).__name__}: {exc}")
-
-    return []
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model}:generateContent?key={urllib.parse.quote(api_key)}"
+    )
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+    return json.loads(raw_text)
 
 
 def attach_vrt_tags(edition: dict) -> dict:
@@ -91,53 +136,10 @@ def attach_vrt_tags(edition: dict) -> dict:
     return edition
 
 
-def editor_with_gemini(items: list[dict], api_key: str) -> dict:
-    prompt = (
-        "Je bent de redacteur van The Daily Prophet (in het Engels voor de krant, met Muggle-titels behouden). "
-        "Maak op basis van deze VRT NWS-items een JSON-object met exact deze sleutels: "
-        "A1_HEADLINE, A1_SUBHEADLINE, A1_ILLUSTRATION, A1_CAPTION, A1_BODY, "
-        "A2_HEADLINE, A2_BODY, A3_HEADLINE, A3_BODY, CANON_HEADLINE, CANON_BODY, FLUFF_HEADLINE, FLUFF_BODY. "
-        "Zet '[vrt]' aan het einde van A1_BODY, A2_BODY en A3_BODY. "
-        "Zet GEEN '[vrt]' bij CANON_BODY of FLUFF_BODY. "
-        "Geef alleen geldige JSON terug.\n\n"
-        f"VRT items:\n{json.dumps(items, ensure_ascii=False)}"
-    )
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"responseMimeType": "application/json"},
-    }
-    body = json.dumps(payload).encode("utf-8")
-    last_err = None
-
-    for model in GEMINI_MODELS:
-        for api_ver in ("v1beta", "v1"):
-            url = (
-                f"https://generativelanguage.googleapis.com/{api_ver}/models/"
-                f"{model}:generateContent?key={urllib.parse.quote(api_key)}"
-            )
-            try:
-                req = urllib.request.Request(
-                    url,
-                    data=body,
-                    headers={"Content-Type": "application/json"},
-                    method="POST",
-                )
-                with urllib.request.urlopen(req, timeout=30) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
-                print(f"Gemini ok via {api_ver}/{model}")
-                return json.loads(raw_text)
-            except Exception as exc:
-                last_err = exc
-                print(f"Gemini poging mislukt ({api_ver}/{model}): {type(exc).__name__}: {exc}")
-
-    raise RuntimeError(f"Alle Gemini-modellen faalden: {last_err}")
-
-
-def fallback_edition(items: list[dict]) -> dict:
+def fallback_edition(articles: list[dict]) -> dict:
     def pick(idx: int, fallback_t: str, fallback_d: str):
-        if idx < len(items):
-            return items[idx]["title"] or fallback_t, items[idx]["description"] or fallback_d
+        if idx < len(articles):
+            return articles[idx]["title"] or fallback_t, articles[idx]["text"] or fallback_d
         return fallback_t, fallback_d
 
     t1, d1 = pick(0, "Muggle Dispatch", "Latest report from Brussels.")
@@ -161,21 +163,23 @@ def fallback_edition(items: list[dict]) -> dict:
 
 
 def main() -> None:
-    items = fetch_vrt_items(limit=5)
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    try:
+        articles = fetch_vrt_top_articles(limit=3)
+        print(f"Opgehaald: {len(articles)} VRT-artikels")
+    except Exception as exc:
+        print(f"VRT scrape fout: {type(exc).__name__}: {exc}")
+        articles = []
 
-    if items and api_key:
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if articles and api_key:
         try:
-            edition = editor_with_gemini(items, api_key)
+            edition = editor_with_gemini(articles, api_key)
+            print("Gemini-redactie geslaagd.")
         except Exception as exc:
             print(f"Editor fallback door Gemini-fout: {type(exc).__name__}: {exc}")
-            edition = fallback_edition(items)
+            edition = fallback_edition(articles)
     else:
-        if not items:
-            print("Geen VRT-items opgehaald; fallback-editie gebruikt.")
-        else:
-            print("Geen GEMINI_API_KEY gevonden; fallback-editie gebruikt.")
-        edition = fallback_edition(items)
+        edition = fallback_edition(articles)
 
     edition = attach_vrt_tags(edition)
     EDITION_PATH.write_text(
