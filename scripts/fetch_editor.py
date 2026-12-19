@@ -1,45 +1,66 @@
 import json
 import os
 from pathlib import Path
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent.parent
 EDITION_PATH = ROOT / "edition.json"
 
-VRT_RSS_URLS = [
-    "https://vrt.be/vrtnws/nl.rss.articles.xml",
+DIRECT_RSS_URLS = [
     "https://www.vrt.be/vrtnws/nl.rss.articles.xml",
+    "https://vrt.be/vrtnws/nl.rss.articles.xml",
     "https://vrtnws.be/nl.rss.articles.xml",
 ]
 
+BACKUP_RSS_URLS = [
+    "https://news.google.com/rss/search?q=site:vrt.be/vrtnws&hl=nl&gl=BE&ceid=BE:nl",
+]
+
+
+def _parse_rss(xml_bytes: bytes, limit: int) -> list[dict]:
+    root = ET.fromstring(xml_bytes)
+    items = []
+    for item in root.findall(".//item")[:limit]:
+        title = (item.findtext("title") or "").strip()
+        desc = (item.findtext("description") or "").strip()
+        if title or desc:
+            items.append({"title": title, "description": desc})
+    return items
+
 
 def fetch_vrt_items(limit: int = 5) -> list[dict]:
-    errors = []
-    for url in VRT_RSS_URLS:
+    headers = {
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "Accept": "application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8",
+        "Accept-Language": "nl-BE,nl;q=0.9,en;q=0.8",
+        "Referer": "https://www.vrt.be/vrtnws/nl.html",
+    }
+
+    for url in DIRECT_RSS_URLS:
         try:
-            req = urllib.request.Request(
-                url,
-                headers={
-                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-                    "Accept": "application/rss+xml, application/xml, text/xml, */*",
-                },
-            )
+            req = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(req, timeout=15) as resp:
-                xml_bytes = resp.read()
-            root = ET.fromstring(xml_bytes)
-            items = []
-            for item in root.findall(".//item")[:limit]:
-                title = (item.findtext("title") or "").strip()
-                desc = (item.findtext("description") or "").strip()
-                if title or desc:
-                    items.append({"title": title, "description": desc})
+                items = _parse_rss(resp.read(), limit)
             if items:
                 print(f"VRT RSS ok ({len(items)} items) via {url}")
                 return items
+            print(f"VRT RSS leeg via {url}")
         except Exception as exc:
-            errors.append(f"{url} -> {exc}")
-    print("VRT RSS mislukt:", " | ".join(errors))
+            print(f"VRT RSS fout via {url}: {type(exc).__name__}: {exc}")
+
+    for url in BACKUP_RSS_URLS:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": headers["User-Agent"]})
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                items = _parse_rss(resp.read(), limit)
+            if items:
+                print(f"VRT back-up ok ({len(items)} items) via Google News RSS")
+                return items
+        except Exception as exc:
+            print(f"VRT back-up fout: {type(exc).__name__}: {exc}")
+
     return []
 
 
@@ -65,7 +86,7 @@ def editor_with_gemini(items: list[dict], api_key: str) -> dict:
         "Geef alleen geldige JSON terug.\n\n"
         f"VRT items:\n{json.dumps(items, ensure_ascii=False)}"
     )
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={urllib.parse.quote(api_key)}"
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json"},
@@ -115,8 +136,9 @@ def main() -> None:
     if items and api_key:
         try:
             edition = editor_with_gemini(items, api_key)
+            print("Gemini-redactie geslaagd.")
         except Exception as exc:
-            print("Editor fallback door Gemini-fout:", exc)
+            print(f"Editor fallback door Gemini-fout: {type(exc).__name__}: {exc}")
             edition = fallback_edition(items)
     else:
         if not items:
