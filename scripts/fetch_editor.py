@@ -6,24 +6,41 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent.parent
 EDITION_PATH = ROOT / "edition.json"
-VRT_RSS_URL = "https://vrt.be/vrtnws/nl.rss.articles.xml"
+
+VRT_RSS_URLS = [
+    "https://vrt.be/vrtnws/nl.rss.articles.xml",
+    "https://www.vrt.be/vrtnws/nl.rss.articles.xml",
+    "https://vrtnws.be/nl.rss.articles.xml",
+]
 
 
 def fetch_vrt_items(limit: int = 5) -> list[dict]:
-    req = urllib.request.Request(
-        VRT_RSS_URL,
-        headers={"User-Agent": "Mozilla/5.0 (DailyProphetBot)"},
-    )
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        xml_bytes = resp.read()
-
-    root = ET.fromstring(xml_bytes)
-    items = []
-    for item in root.findall(".//item")[:limit]:
-        title = (item.findtext("title") or "").strip()
-        desc = (item.findtext("description") or "").strip()
-        items.append({"title": title, "description": desc})
-    return items
+    errors = []
+    for url in VRT_RSS_URLS:
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                    "Accept": "application/rss+xml, application/xml, text/xml, */*",
+                },
+            )
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                xml_bytes = resp.read()
+            root = ET.fromstring(xml_bytes)
+            items = []
+            for item in root.findall(".//item")[:limit]:
+                title = (item.findtext("title") or "").strip()
+                desc = (item.findtext("description") or "").strip()
+                if title or desc:
+                    items.append({"title": title, "description": desc})
+            if items:
+                print(f"VRT RSS ok ({len(items)} items) via {url}")
+                return items
+        except Exception as exc:
+            errors.append(f"{url} -> {exc}")
+    print("VRT RSS mislukt:", " | ".join(errors))
+    return []
 
 
 def attach_vrt_tags(edition: dict) -> dict:
@@ -31,7 +48,6 @@ def attach_vrt_tags(edition: dict) -> dict:
         text = str(edition.get(key, "")).strip()
         if text and "[vrt]" not in text.lower():
             edition[key] = f"{text} [vrt]"
-    # Zorg dat canon/fluff geen [vrt] krijgen
     for key in ("CANON_BODY", "FLUFF_BODY"):
         if key in edition:
             edition[key] = str(edition[key]).replace(" [vrt]", "").replace("[vrt]", "").strip()
@@ -49,7 +65,6 @@ def editor_with_gemini(items: list[dict], api_key: str) -> dict:
         "Geef alleen geldige JSON terug.\n\n"
         f"VRT items:\n{json.dumps(items, ensure_ascii=False)}"
     )
-
     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
@@ -63,7 +78,6 @@ def editor_with_gemini(items: list[dict], api_key: str) -> dict:
     )
     with urllib.request.urlopen(req, timeout=30) as resp:
         data = json.loads(resp.read().decode("utf-8"))
-
     raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
     return json.loads(raw_text)
 
@@ -77,7 +91,6 @@ def fallback_edition(items: list[dict]) -> dict:
     t1, d1 = pick(0, "Muggle Dispatch", "Latest report from Brussels.")
     t2, d2 = pick(1, "Secondary Report", "Additional regional update.")
     t3, d3 = pick(2, "Briefing", "Short bulletin.")
-
     return {
         "A1_HEADLINE": t1,
         "A1_SUBHEADLINE": "Owl post summary from the Muggle wire",
@@ -99,14 +112,17 @@ def main() -> None:
     items = fetch_vrt_items(limit=5)
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
 
-    if api_key:
+    if items and api_key:
         try:
             edition = editor_with_gemini(items, api_key)
         except Exception as exc:
-            print("Editor fallback door fout:", exc)
+            print("Editor fallback door Gemini-fout:", exc)
             edition = fallback_edition(items)
     else:
-        print("Geen GEMINI_API_KEY gevonden; fallback-editie gebruikt.")
+        if not items:
+            print("Geen VRT-items opgehaald; fallback-editie gebruikt.")
+        else:
+            print("Geen GEMINI_API_KEY gevonden; fallback-editie gebruikt.")
         edition = fallback_edition(items)
 
     edition = attach_vrt_tags(edition)
