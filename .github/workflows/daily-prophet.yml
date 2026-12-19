@@ -1,0 +1,34 @@
+name: Daily Prophet Pipeline
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  run-daily:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repo ophalen
+        uses: actions/checkout@v4
+
+      - name: Python installeren
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Pillow installeren
+        run: pip install pillow
+
+      - name: Editie bouwen
+        run: python scripts/build_edition.py
+
+      - name: Resultaat terugzetten op GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add edition.json latest.png
+          git diff --cached --quiet || (git commit -m "Update daily edition" && git push)
