@@ -2,7 +2,7 @@ name: Daily Prophet Pipeline
 
 on:
   schedule:
-    - cron: "0 6 * * *"
+    - cron: "0 4 * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -22,6 +22,11 @@ jobs:
 
       - name: Pillow installeren
         run: pip install pillow
+
+      - name: VRT ophalen en redactie draaien
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scripts/fetch_editor.py
 
       - name: Editie bouwen
         run: python scripts/build_edition.py
