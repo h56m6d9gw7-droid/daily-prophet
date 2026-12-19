@@ -1,6 +1,8 @@
+import html
 import json
 import os
 from pathlib import Path
+import re
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -18,13 +20,27 @@ BACKUP_RSS_URLS = [
     "https://news.google.com/rss/search?q=site:vrt.be/vrtnws&hl=nl&gl=BE&ceid=BE:nl",
 ]
 
+GEMINI_MODELS = [
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-1.5-flash",
+]
+
+
+def _clean_text(raw: str) -> str:
+    txt = re.sub(r"<[^>]+>", " ", raw or "")
+    txt = html.unescape(txt)
+    txt = re.sub(r"\s+", " ", txt).strip()
+    txt = re.sub(r"\s+VRT$", "", txt).strip()
+    return txt
+
 
 def _parse_rss(xml_bytes: bytes, limit: int) -> list[dict]:
     root = ET.fromstring(xml_bytes)
     items = []
     for item in root.findall(".//item")[:limit]:
-        title = (item.findtext("title") or "").strip()
-        desc = (item.findtext("description") or "").strip()
+        title = _clean_text(item.findtext("title") or "")
+        desc = _clean_text(item.findtext("description") or "")
         if title or desc:
             items.append({"title": title, "description": desc})
     return items
@@ -86,21 +102,36 @@ def editor_with_gemini(items: list[dict], api_key: str) -> dict:
         "Geef alleen geldige JSON terug.\n\n"
         f"VRT items:\n{json.dumps(items, ensure_ascii=False)}"
     )
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={urllib.parse.quote(api_key)}"
     payload = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json"},
     }
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
-    return json.loads(raw_text)
+    body = json.dumps(payload).encode("utf-8")
+    last_err = None
+
+    for model in GEMINI_MODELS:
+        for api_ver in ("v1beta", "v1"):
+            url = (
+                f"https://generativelanguage.googleapis.com/{api_ver}/models/"
+                f"{model}:generateContent?key={urllib.parse.quote(api_key)}"
+            )
+            try:
+                req = urllib.request.Request(
+                    url,
+                    data=body,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+                print(f"Gemini ok via {api_ver}/{model}")
+                return json.loads(raw_text)
+            except Exception as exc:
+                last_err = exc
+                print(f"Gemini poging mislukt ({api_ver}/{model}): {type(exc).__name__}: {exc}")
+
+    raise RuntimeError(f"Alle Gemini-modellen faalden: {last_err}")
 
 
 def fallback_edition(items: list[dict]) -> dict:
@@ -136,7 +167,6 @@ def main() -> None:
     if items and api_key:
         try:
             edition = editor_with_gemini(items, api_key)
-            print("Gemini-redactie geslaagd.")
         except Exception as exc:
             print(f"Editor fallback door Gemini-fout: {type(exc).__name__}: {exc}")
             edition = fallback_edition(items)
