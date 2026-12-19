@@ -1,4 +1,4 @@
-import json
+ import json
 import os
 from pathlib import Path
 import re
@@ -11,6 +11,17 @@ ROOT = Path(__file__).resolve().parent.parent
 EDITION_PATH = ROOT / "edition.json"
 VRT_RSS_URL = "https://www.vrt.be/vrtnws/nl.rss.articles.xml"
 
+BLOCKED_MODEL_PARTS = (
+    "tts",
+    "audio",
+    "image",
+    "imagen",
+    "veo",
+    "embedding",
+    "aqa",
+    "lyria",
+)
+
 
 def _local_tag(tag: str) -> str:
     return tag.split("}", 1)[-1] if "}" in tag else tag
@@ -22,7 +33,6 @@ def fetch_vrt_top_articles(limit: int = 3, max_chars_per_article: int = 1800) ->
         xml_data = resp.read()
     root = ET.fromstring(xml_data)
 
-    # Werkt voor zowel Atom (<entry>) als RSS (<item>)
     nodes = [el for el in root.iter() if _local_tag(el.tag) in ("entry", "item")][:limit]
     print(f"Root tag: {root.tag} | Gevonden nodes: {len(nodes)}")
 
@@ -67,7 +77,7 @@ def fetch_vrt_top_articles(limit: int = 3, max_chars_per_article: int = 1800) ->
     return articles
 
 
-def pick_gemini_model(api_key: str) -> str:
+def list_text_gemini_models(api_key: str) -> list[str]:
     url = f"https://generativelanguage.googleapis.com/v1beta/models?key={urllib.parse.quote(api_key)}"
     with urllib.request.urlopen(url, timeout=15) as resp:
         data = json.loads(resp.read().decode("utf-8"))
@@ -75,31 +85,44 @@ def pick_gemini_model(api_key: str) -> str:
     usable = []
     for m in data.get("models", []):
         methods = m.get("supportedGenerationMethods", [])
-        name = m.get("name", "")
-        if "generateContent" in methods and name:
-            short = name.replace("models/", "")
-            usable.append(short)
+        name = m.get("name", "").replace("models/", "")
+        if "generateContent" not in methods or not name:
+            continue
+        low = name.lower()
+        if any(bad in low for bad in BLOCKED_MODEL_PARTS):
+            continue
+        usable.append(name)
 
-    for preferred in ("flash", "pro"):
-        for name in usable:
-            if preferred in name.lower():
-                print(f"Gekozen Gemini-model: {name}")
-                return name
+    def rank(name: str) -> tuple[int, str]:
+        low = name.lower()
+        if "2.5-flash" in low and "lite" not in low:
+            return (0, name)
+        if "flash-latest" in low:
+            return (1, name)
+        if "2.0-flash" in low and "lite" not in low:
+            return (2, name)
+        if "flash" in low:
+            return (3, name)
+        if "pro" in low:
+            return (4, name)
+        return (5, name)
 
-    if usable:
-        print(f"Gekozen Gemini-model (eerste beschikbare): {usable[0]}")
-        return usable[0]
-    raise RuntimeError("Geen Gemini-modellen met generateContent gevonden voor deze API-key.")
+    usable.sort(key=rank)
+    print("Beschikbare tekst-modellen:", ", ".join(usable) if usable else "geen")
+    return usable
 
 
 def editor_with_gemini(articles: list[dict], api_key: str) -> dict:
-    model = pick_gemini_model(api_key)
+    models = list_text_gemini_models(api_key)
+    if not models:
+        raise RuntimeError("Geen geschikte Gemini tekst-modellen gevonden.")
+
     prompt = (
         "Je bent de redacteur van The Daily Prophet (in het Engels voor de krant, met Muggle-titels behouden). "
         "Maak op basis van deze VRT NWS-artikelen een JSON-object met exact deze sleutels: "
         "A1_HEADLINE, A1_SUBHEADLINE, A1_ILLUSTRATION, A1_CAPTION, A1_BODY, "
         "A2_HEADLINE, A2_BODY, A3_HEADLINE, A3_BODY, CANON_HEADLINE, CANON_BODY, FLUFF_HEADLINE, FLUFF_BODY. "
-        "Schrijf volwaardige, korte nieuwsberichten in A1_BODY, A2_BODY en A3_BODY (geen losse kop). "
+        "Schrijf volwaardige, korte nieuwsberichten in het Engels in A1_BODY, A2_BODY en A3_BODY. "
         "Zet '[vrt]' aan het einde van A1_BODY, A2_BODY en A3_BODY. "
         "Zet GEEN '[vrt]' bij CANON_BODY of FLUFF_BODY. "
         "Geef alleen geldige JSON terug.\n\n"
@@ -109,20 +132,31 @@ def editor_with_gemini(articles: list[dict], api_key: str) -> dict:
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json"},
     }
-    url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{model}:generateContent?key={urllib.parse.quote(api_key)}"
-    )
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
-    return json.loads(raw_text)
+    body = json.dumps(payload).encode("utf-8")
+    last_err = None
+
+    for model in models[:5]:
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{model}:generateContent?key={urllib.parse.quote(api_key)}"
+        )
+        try:
+            req = urllib.request.Request(
+                url,
+                data=body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+            print(f"Gemini-redactie geslaagd via {model}.")
+            return json.loads(raw_text)
+        except Exception as exc:
+            last_err = exc
+            print(f"Gemini poging mislukt ({model}): {type(exc).__name__}: {exc}")
+
+    raise RuntimeError(f"Geen Gemini-tekstmodel kon de JSON maken: {last_err}")
 
 
 def attach_vrt_tags(edition: dict) -> dict:
@@ -174,7 +208,6 @@ def main() -> None:
     if articles and api_key:
         try:
             edition = editor_with_gemini(articles, api_key)
-            print("Gemini-redactie geslaagd.")
         except Exception as exc:
             print(f"Editor fallback door Gemini-fout: {type(exc).__name__}: {exc}")
             edition = fallback_edition(articles)
