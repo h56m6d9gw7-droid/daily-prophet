@@ -2,6 +2,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import urllib.error
 import urllib.request
 
@@ -9,57 +10,56 @@ ROOT = Path(__file__).resolve().parent.parent
 EDITION_PATH = ROOT / "edition.json"
 COVER_PATH = ROOT / "cover_today.png"
 MODEL = "@cf/black-forest-labs/flux-1-schnell"
+MAX_PROMPT_LEN = 2040
+
+
+def _clean(val: object, max_len: int | None = None) -> str:
+    txt = re.sub(r"\s+", " ", str(val or "")).strip()
+    if max_len is not None and len(txt) > max_len:
+        txt = txt[: max_len - 1].rstrip() + "…"
+    return txt
 
 
 def build_layout_prompt(edition: dict) -> str:
-    a1_head = str(edition.get("A1_HEADLINE", "")).strip()
-    a1_sub = str(edition.get("A1_SUBHEADLINE", "")).strip()
-    a1_ill = str(edition.get("A1_ILLUSTRATION", "")).strip()
-    a1_cap = str(edition.get("A1_CAPTION", "")).strip()
-    a1_body = str(edition.get("A1_BODY", "")).strip()
+    a1_head = _clean(edition.get("A1_HEADLINE"), 110)
+    a1_sub = _clean(edition.get("A1_SUBHEADLINE"), 90)
+    a1_ill = _clean(edition.get("A1_ILLUSTRATION"), 140)
+    a1_cap = _clean(edition.get("A1_CAPTION"), 100)
+    a1_body = _clean(edition.get("A1_BODY"), 260)
 
-    a2_head = str(edition.get("A2_HEADLINE", "")).strip()
-    a2_body = str(edition.get("A2_BODY", "")).strip()
+    a2_head = _clean(edition.get("A2_HEADLINE"), 90)
+    a2_body = _clean(edition.get("A2_BODY"), 180)
 
-    a3_head = str(edition.get("A3_HEADLINE", "")).strip()
-    a3_body = str(edition.get("A3_BODY", "")).strip()
+    a3_head = _clean(edition.get("A3_HEADLINE"), 90)
+    a3_body = _clean(edition.get("A3_BODY"), 160)
 
-    canon_head = str(edition.get("CANON_HEADLINE", "")).strip()
-    canon_body = str(edition.get("CANON_BODY", "")).strip()
+    canon_head = _clean(edition.get("CANON_HEADLINE"), 80)
+    canon_body = _clean(edition.get("CANON_BODY"), 140)
 
-    fluff_head = str(edition.get("FLUFF_HEADLINE", "")).strip()
-    fluff_body = str(edition.get("FLUFF_BODY", "")).strip()
+    fluff_head = _clean(edition.get("FLUFF_HEADLINE"), 80)
+    fluff_body = _clean(edition.get("FLUFF_BODY"), 140)
 
-    return (
-        "Generate a single vertical newspaper interior layout block (aspect ratio 7:8), "
-        "designed to sit strictly BELOW an existing masthead, capturing the chaotic, "
-        "kinetic editorial energy of The Daily Prophet.\n\n"
-        "Hard constraints (do not break):\n"
-        '- NO newspaper title, NO "Daily Prophet" masthead, NO top date/weather/price bar, '
-        "NO outer decorative page frame, NO watermarks.\n"
-        "- NO vertical side-strips, NO left or right margin banners, NO bottom rubric bar, "
-        "NO classified footer strip.\n"
-        "- Keep all content cleanly inside the parchment area with a small natural inner margin; "
-        "do not run text or borders up to the left, right, or bottom edges.\n"
-        "- Warm aged tan/sepia parchment with dark ink, subtle letterpress grain, "
-        "and authentic print wear.\n"
-        '- Every item below MUST appear clearly and legibly somewhere on the page, '
-        'with "Muggle" titles preserved.\n'
-        '- Preserve the exact tag "[vrt]" at the end of A1, A2, and A3 as the source credit.\n\n'
-        "Creative freedom (vary naturally each day):\n"
-        "- Choose your own asymmetric, rebellious broadsheet composition; the lead story does "
-        "NOT have to sit at the very top, and boxes/columns may interlock, overlap slightly, "
-        "or wrap around engravings.\n"
-        "- Vary typography across stories (condensed woodblock, gothic/blackletter accents, "
-        "heavy drop caps, tilted stamps or badges) while keeping body text sharp enough to read.\n\n"
-        "Content to weave into the layout:\n"
-        f'- Lead story: "{a1_head}" — "{a1_sub}" | Engraving: {a1_ill} '
-        f'(caption: "{a1_cap}") | Body: {a1_body}\n'
-        f'- Secondary story: "{a2_head}" — {a2_body}\n'
-        f'- Brief: "{a3_head}" — {a3_body}\n'
-        f'- Canon note: "{canon_head}" — {canon_body}\n'
-        f'- Wizarding fluff: "{fluff_head}" — {fluff_body}'
+    header = (
+        "Vertical newspaper interior layout block (7:8), strictly BELOW existing masthead, "
+        "Daily Prophet energy. NO title/masthead, NO date/weather/price bar, NO outer frame, "
+        "NO watermarks, NO side-strips, NO bottom footer bar. Inner parchment margins, aged "
+        "tan/sepia paper, dark ink, letterpress grain. Keep Muggle titles and exact '[vrt]' tags "
+        "on A1-A3. Asymmetric interlocking columns, varied woodblock/blackletter/drop-cap typography. "
     )
+    content = (
+        f'A1: "{a1_head}" — "{a1_sub}" | Art: {a1_ill} ({a1_cap}) | {a1_body} '
+        f'A2: "{a2_head}" — {a2_body} '
+        f'A3: "{a3_head}" — {a3_body} '
+        f'Canon: "{canon_head}" — {canon_body} '
+        f'Fluff: "{fluff_head}" — {fluff_body}'
+    )
+
+    prompt = header + content
+    if len(prompt) > MAX_PROMPT_LEN:
+        # Laatste vangnet: kort content verder in zodat header + regels intact blijven
+        allowed_content = max(200, MAX_PROMPT_LEN - len(header))
+        prompt = header + content[:allowed_content]
+    return prompt
 
 
 def call_workers_ai(account_id: str, api_token: str, payload: dict) -> bytes:
@@ -93,6 +93,7 @@ def main() -> None:
 
     edition = json.loads(EDITION_PATH.read_text(encoding="utf-8"))
     prompt = build_layout_prompt(edition)
+    print(f"Cover prompt lengte: {len(prompt)}/{MAX_PROMPT_LEN}")
 
     for idx, payload in enumerate(
         [{"prompt": prompt, "steps": 4}, {"prompt": prompt}],
@@ -100,7 +101,7 @@ def main() -> None:
     ):
         try:
             COVER_PATH.write_bytes(call_workers_ai(account_id, api_token, payload))
-            print(f"cover_today.png gegenereerd met volledige layout-prompt (poging {idx}).")
+            print(f"cover_today.png gegenereerd (poging {idx}).")
             return
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", errors="replace")
