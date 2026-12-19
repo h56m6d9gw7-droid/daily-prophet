@@ -21,7 +21,7 @@ jobs:
           python-version: "3.11"
 
       - name: Pillow installeren
-        run: pip install pillow
+        run: pip install pillow beautifulsoup4
 
       - name: VRT ophalen en redactie draaien
         env:
