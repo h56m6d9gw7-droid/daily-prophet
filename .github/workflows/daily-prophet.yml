@@ -20,13 +20,19 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Pillow installeren
+      - name: Pakketten installeren
         run: pip install pillow beautifulsoup4
 
       - name: VRT ophalen en redactie draaien
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python scripts/fetch_editor.py
+
+      - name: Cover ophalen via gratis API
+        env:
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: python scripts/fetch_cover.py
 
       - name: Editie bouwen
         run: python scripts/build_edition.py
@@ -35,5 +41,5 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add edition.json latest.png
+          git add edition.json latest.png cover_today.png 2>/dev/null || git add edition.json latest.png
           git diff --cached --quiet || (git commit -m "Update daily edition" && git push)
