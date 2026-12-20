@@ -863,9 +863,8 @@ def build_page(weather_rows, zodiac_token_rows, planet_rows, today_sign, output_
         ink=ink,
     )
 
-        bx0, by0, bx1, by1 = ZONES["news"]
+    bx0, by0, bx1, by1 = ZONES["news"]
     frame_w = 6
-    inner_pad = 0
     cover_path = find_cover()
     if cover_path is not None:
         with Image.open(cover_path) as cov:
@@ -881,7 +880,12 @@ def build_page(weather_rows, zodiac_token_rows, planet_rows, today_sign, output_
             canvas.paste(fitted, (px, py))
 
             draw.rectangle(
-                (px - frame_w, py - frame_w, px + fitted.width + frame_w - 1, py + fitted.height + frame_w - 1),
+                (
+                    px - frame_w,
+                    py - frame_w,
+                    px + fitted.width + frame_w - 1,
+                    py + fitted.height + frame_w - 1,
+                ),
                 outline=ink,
                 width=frame_w,
             )
