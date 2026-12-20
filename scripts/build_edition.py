@@ -746,8 +746,7 @@ def draw_edition_block(canvas, draw, box, issue_no: int, today_dt: date, today_s
     ey += ldraw.textbbox((0, 0), "TODAY", font=f_today)[3] + 5
 
     note_text = (
-        'Letters or vibes to the Editor should be sent only "by owl post" and with a\n'
-        "clear mind to The Daily Prophet - UK"
+        'Letters or vibes to the Editor should be sent only by owl post and with a clear mind to The Daily Prophet - UK'
     )
     avail_h = max(16.0, float(box_h - ey - 2))
     note_w = max(90.0, box_w - 6.0)
