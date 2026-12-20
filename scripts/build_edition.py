@@ -109,6 +109,9 @@ def load_asset(base_name: str) -> Image.Image:
 def find_cover() -> Path | None:
     for name in (
         "cover_today.png",
+        "cover_today.PNG",
+        "cover_today.JPG",
+        "cover_today.JPEG",
         "cover_today.jpg",
         "cover_today.jpeg",
         "cover_today.webp",
