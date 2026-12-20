@@ -749,15 +749,15 @@ def draw_edition_block(canvas, draw, box, issue_no: int, today_dt: date, today_s
         'Letters or vibes to the Editor should be sent only by owl post and with a clear mind to The Daily Prophet - UK'
     )
     avail_h = max(16.0, float(box_h - ey - 2))
-    note_w = max(90.0, box_w - 6.0)
-    note_left = (box_w - note_w) / 2.0
+    pad_x = 4.0
+    col_w = max(80.0, box_w - pad_x * 2.0)
 
     chosen_font = get_font("unifraktur", 13)
-    chosen_lines = _wrap_to_pixel_width(ldraw, note_text, note_w, chosen_font)
+    chosen_lines = _wrap_to_pixel_width(ldraw, note_text, col_w + 8.0, chosen_font)
     chosen_gap = 1
     for cand_size in (14, 13, 12, 11, 10):
         nf = get_font("unifraktur", cand_size)
-        lines = _wrap_to_pixel_width(ldraw, note_text, note_w, nf)
+        lines = _wrap_to_pixel_width(ldraw, note_text, col_w + 8.0, nf)
         gap = 1
         line_step = _font_line_height(nf, gap=gap)
         if len(lines) * line_step - gap <= avail_h:
@@ -771,8 +771,8 @@ def draw_edition_block(canvas, draw, box, issue_no: int, today_dt: date, today_s
     for i, line in enumerate(chosen_lines):
         if ny + line_step - chosen_gap > box_h:
             break
-        is_last = (i == len(chosen_lines) - 1) or line.endswith("a")
-        _draw_justified_line(ldraw, note_left, ny, line, note_w, chosen_font, ink, is_last=is_last)
+        is_last = i == len(chosen_lines) - 1
+        _draw_justified_line(ldraw, pad_x, ny, line, col_w, chosen_font, ink, is_last=is_last)
         ny += line_step
 
     canvas.paste(layer, (x0, y0), layer)
