@@ -21,8 +21,8 @@ ZONES = {
     "notice": (78, 326, 618, 484),       # w=540, h=158 (anker)
     "weather": (630, 326, 832, 484),     # w=202, gap=12
     "zodiac": (864, 326, 1066, 484),     # w=202, gap_weather=32
-    "edition": (1074, 326, 1210, 484),   # w=180, gap_zodiac=8
-    "planets": (1218, 326, 1372, 484),   # w=110, gap=8
+    "edition": (1074, 326, 1245, 484),   # w=180, gap_zodiac=8
+    "planets": (1253, 326, 1372, 484),   # w=110, gap=8
     "sun": (1380, 326, 1522, 484),       # w=142, gap=8, buitenste marge=1522
     "news": (78, 502, 1522, 2160),
 }
@@ -752,13 +752,13 @@ def draw_edition_block(canvas, draw, box, issue_no: int, today_dt: date, today_s
     note_w = max(90.0, box_w - 6.0)
     note_left = (box_w - note_w) / 2.0
 
-    chosen_font = get_font("unifraktur", 15)
+    chosen_font = get_font("unifraktur", 13)
     chosen_lines = _wrap_to_pixel_width(ldraw, note_text, note_w, chosen_font)
-    chosen_gap = 2
-    for cand_size in (16, 15, 14, 13, 12):
+    chosen_gap = 1
+    for cand_size in (14, 13, 12, 11, 10):
         nf = get_font("unifraktur", cand_size)
         lines = _wrap_to_pixel_width(ldraw, note_text, note_w, nf)
-        gap = 2
+        gap = 1
         line_step = _font_line_height(nf, gap=gap)
         if len(lines) * line_step - gap <= avail_h:
             chosen_font = nf
