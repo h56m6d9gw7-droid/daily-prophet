@@ -748,8 +748,8 @@ def draw_edition_block(canvas, draw, box, issue_no: int, today_dt: date, today_s
     note_text = (
         "Letters or vibes to Editor\n"
         'should be sent "by owl post"\n'
-        "and with a clear mind\n"
-        "to The Daily Prophet - UK"
+        "and with a clear mind to\n"
+        "The Daily Prophet - UK"
     )
     
     avail_h = max(16.0, float(box_h - ey - 2))
@@ -772,15 +772,16 @@ def draw_edition_block(canvas, draw, box, issue_no: int, today_dt: date, today_s
 
     line_step = _font_line_height(chosen_font, gap=chosen_gap)
     ny = float(ey)
-    for i, line in enumerate(chosen_lines):
+    for line in chosen_lines:
         if ny + line_step - chosen_gap > box_h:
             break
-        is_last = i == len(chosen_lines) - 1
-        _draw_justified_line(ldraw, pad_x, ny, line, col_w, chosen_font, ink, is_last=is_last)
+        lw = _text_width(ldraw, line, chosen_font)
+        lx = max(pad_x, (box_w - lw) / 2.0)
+        ldraw.text((lx, ny), line, font=chosen_font, fill=ink)
         ny += line_step
 
     canvas.paste(layer, (x0, y0), layer)
-
+    
 def draw_planets_block(canvas, draw, box, planet_rows, center_box, ink=(20, 18, 16)):
     x0, y0, x1, y1 = box
     rows = planet_rows[:7]
