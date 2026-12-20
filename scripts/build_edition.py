@@ -619,7 +619,7 @@ def draw_zodiac_block(canvas, draw, box, token_rows, base_y: int, ink=(20, 18, 1
     if SHOW_ZODIAC_GUIDE:
         draw.rectangle(box, outline=(170, 60, 60), width=1)
 
-    t_font = get_font("unifraktur", 24)
+    t_font = get_font("unifraktur", 27)
     t_bbox = draw.textbbox((0, 0), "Zodiac * Aspects", font=t_font)
     title_y = base_y - t_bbox[1] + 5
     draw.text((x0 + 2, title_y), "Zodiac * Aspects", font=t_font, fill=ink)
@@ -631,8 +631,8 @@ def draw_zodiac_block(canvas, draw, box, token_rows, base_y: int, ink=(20, 18, 1
     for idx, tokens in enumerate(token_rows[:4]):
         y = body_top + idx * step_y + max(0.0, (step_y - 18.0) * 0.25)
         cur_x = float(x0 + 2)
-        font_size = 15
-        for cand in (15, 14, 13, 12):
+        font_size = 18
+        for cand in (18, 17, 16, 15):
             rf = get_font("unifraktur", cand)
             est_w = sum(_text_width(draw, val, rf) if kind == "text" else 18.0 for kind, val in tokens)
             if cur_x + est_w <= x1 - 2:
