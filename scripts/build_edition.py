@@ -556,8 +556,8 @@ def draw_weather_block(canvas, box, rows, base_y: int, ink=(20, 18, 16)):
     ldraw = ImageDraw.Draw(layer)
 
     title = "National Weather"
-    t_size = 36
-    while t_size > 20:
+    t_size = 39
+    while t_size > 23:
         t_font = get_font("smokum", t_size)
         if _text_width(ldraw, title, t_font) <= box_w - 4:
             break
@@ -573,8 +573,8 @@ def draw_weather_block(canvas, box, rows, base_y: int, ink=(20, 18, 16)):
     avail_h = max(20, box_h - body_top - 4)
     n_rows = max(1, len(rows))
 
-    body_size = 16
-    for cand in (16, 15, 14, 13, 12):
+    body_size = 19
+    for cand in (19, 18, 17, 16, 15):
         f = get_font("unifraktur", cand)
         fk = get_font("pirata", cand)
         max_lbl = max((measure_label_with_pirata_k(ldraw, lbl, f, fk) for lbl, _, _ in rows), default=0)
@@ -613,7 +613,6 @@ def draw_weather_block(canvas, box, rows, base_y: int, ink=(20, 18, 16)):
         ldraw.text((temp_x, y), tmp, font=f, fill=ink)
 
     canvas.paste(layer, (x0, y0), layer)
-
 
 def draw_zodiac_block(canvas, draw, box, token_rows, base_y: int, ink=(20, 18, 16)):
     x0, y0, x1, y1 = box
