@@ -864,18 +864,30 @@ def build_page(weather_rows, zodiac_token_rows, planet_rows, today_sign, output_
     )
 
     bx0, by0, bx1, by1 = ZONES["news"]
-    pad = 16
+    frame_w = 6          # dikte van het kader rond de cover
+    inner_pad = 10       # kleine ruimte tussen kaderlijn en cover
     cover_path = find_cover()
     if cover_path is not None:
         with Image.open(cover_path) as cov:
-            inner_w = (bx1 - bx0) - pad * 2
-            inner_h = (by1 - by0) - pad * 2
-            fitted = ImageOps.contain(cov.convert("RGB"), (inner_w, inner_h), method=Image.Resampling.LANCZOS)
-            px = bx0 + pad + (inner_w - fitted.width) // 2
-            py = by0 + pad + (inner_h - fitted.height) // 2
+            avail_w = (bx1 - bx0) - (frame_w + inner_pad) * 2
+            avail_h = (by1 - by0) - (frame_w + inner_pad) * 2
+            fitted = ImageOps.contain(
+                cov.convert("RGB"),
+                (avail_w, avail_h),
+                method=Image.Resampling.LANCZOS,
+            )
+            px = bx0 + (bx1 - bx0 - fitted.width) // 2
+            py = by0 + (by1 - by0 - fitted.height) // 2
             canvas.paste(fitted, (px, py))
-    draw.rectangle((bx0, by0, bx1, by1), outline=ink, width=3)
 
+            # Duidelijk kader strak rond de geplaatste cover
+            r_x0 = px - inner_pad
+            r_y0 = py - inner_pad
+            r_x1 = px + fitted.width + inner_pad
+            r_y1 = py + fitted.height + inner_pad
+            draw.rectangle((r_x0, r_y0, r_x1, r_y1), outline=ink, width=frame_w)
+    else:
+        draw.rectangle((bx0, by0, bx1, by1), outline=ink, width=frame_w)
     canvas.save(output_path, format="PNG")
     return output_path
 
