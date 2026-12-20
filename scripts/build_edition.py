@@ -785,10 +785,10 @@ def draw_planets_block(canvas, draw, box, planet_rows, center_box, ink=(20, 18, 
     cy0, cy1 = center_box
     avail_h = max(20.0, float(cy1 - cy0))
     step_y = avail_h / len(rows)
-    glyph_sz = min(13, max(10, int(step_y * 0.62)))
-    f_digit = get_font("unifraktur", 15)
-    f_ns = get_font("unifraktur", 14)
-    f_dm = get_font("unifraktur", 15)
+    glyph_sz = min(20, max(14, int(step_y * 0.85)))
+    f_digit = get_font("unifraktur", 22)
+    f_ns = get_font("unifraktur", 20)
+    f_dm = get_font("unifraktur", 22)
     right_edge = float(x1 - 2)
 
     for idx, (body, digit, sign_name, ns, dm) in enumerate(rows):
