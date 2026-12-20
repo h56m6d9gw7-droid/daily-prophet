@@ -864,13 +864,17 @@ def build_page(weather_rows, zodiac_token_rows, planet_rows, today_sign, output_
     )
 
     bx0, by0, bx1, by1 = ZONES["news"]
+    pad = 16
     cover_path = find_cover()
     if cover_path is not None:
         with Image.open(cover_path) as cov:
-            fitted = ImageOps.fit(cov.convert("RGB"), (bx1 - bx0, by1 - by0), method=Image.Resampling.LANCZOS)
-            canvas.paste(fitted, (bx0, by0))
-    else:
-        draw.rectangle((bx0, by0, bx1, by1), outline=(35, 32, 28), width=4)
+            inner_w = (bx1 - bx0) - pad * 2
+            inner_h = (by1 - by0) - pad * 2
+            fitted = ImageOps.contain(cov.convert("RGB"), (inner_w, inner_h), method=Image.Resampling.LANCZOS)
+            px = bx0 + pad + (inner_w - fitted.width) // 2
+            py = by0 + pad + (inner_h - fitted.height) // 2
+            canvas.paste(fitted, (px, py))
+    draw.rectangle((bx0, by0, bx1, by1), outline=ink, width=3)
 
     canvas.save(output_path, format="PNG")
     return output_path
