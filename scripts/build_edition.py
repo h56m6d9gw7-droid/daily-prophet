@@ -698,30 +698,30 @@ def draw_edition_block(canvas, draw, box, issue_no: int, today_dt: date, today_s
     ldraw = ImageDraw.Draw(layer)
 
     title = "FIRST-SECOND EDITION"
-    t_font = get_font("ewert", 12)
-    while t_font.size > 10 and _text_width(ldraw, title, t_font) > box_w - 4:
+    t_font = get_font("ewert", 17)
+    while t_font.size > 11 and _text_width(ldraw, title, t_font) > box_w - 4:
         t_font = get_font("ewert", t_font.size - 1)
     t_bbox = ldraw.textbbox((0, 0), title, font=t_font)
     title_w = _text_width(ldraw, title, t_font)
     title_left = max(2.0, (box_w - title_w) / 2.0)
     title_cx = box_w / 2.0
-    title_y = (base_y - y0) - t_bbox[1] + 9
+    title_y = (base_y - y0) - t_bbox[1] + 7
 
     ldraw.text((title_left, title_y), title, font=t_font, fill=ink)
-    ey = title_y + (t_bbox[3] - t_bbox[1]) + 5
+    ey = title_y + (t_bbox[3] - t_bbox[1]) + 4
 
     issue_line = f"N° {issue_no:07d} - {today_dt.strftime('%d/%m')} - BE"
-    i_font = get_font("unifraktur", 15)
-    while i_font.size > 11 and _text_width(ldraw, issue_line, i_font) > box_w - 4:
+    i_font = get_font("unifraktur", 20)
+    while i_font.size > 12 and _text_width(ldraw, issue_line, i_font) > box_w - 4:
         i_font = get_font("unifraktur", i_font.size - 1)
     iw = _text_width(ldraw, issue_line, i_font)
     ldraw.text((title_cx - iw / 2.0, ey), issue_line, font=i_font, fill=ink)
     ey += ldraw.textbbox((0, 0), issue_line, font=i_font)[3] + 4
 
-    t_size, s_size, icon_sz = 17, 9, 14
+    t_size, s_size, icon_sz = 22, 14, 16
     while True:
         f_today = get_font("pirata", t_size)
-        f_in = get_font("unifraktur", max(10, t_size - 4))
+        f_in = get_font("unifraktur", max(11, t_size - 4))
         f_sign = get_font("ewert", s_size)
         total_w = (
             _text_width(ldraw, "TODAY ", f_today)
@@ -729,10 +729,10 @@ def draw_edition_block(canvas, draw, box, issue_no: int, today_dt: date, today_s
             + _text_width(ldraw, " in ", f_in)
             + _text_width(ldraw, today_sign, f_sign)
         )
-        if total_w <= box_w - 6 or t_size <= 12:
+        if total_w <= box_w - 4 or t_size <= 12:
             break
         t_size -= 1
-        s_size = max(8, s_size - 1)
+        s_size = max(9, s_size - 1)
         icon_sz = max(12, icon_sz - 1)
 
     tx = title_cx - total_w / 2.0
@@ -743,7 +743,7 @@ def draw_edition_block(canvas, draw, box, issue_no: int, today_dt: date, today_s
     ldraw.text((tx, ey + 2), "in ", font=f_in, fill=ink)
     tx += _text_width(ldraw, "in ", f_in)
     ldraw.text((tx, ey + 4), today_sign, font=f_sign, fill=ink)
-    ey += ldraw.textbbox((0, 0), "TODAY", font=f_today)[3] + 6
+    ey += ldraw.textbbox((0, 0), "TODAY", font=f_today)[3] + 5
 
     note_text = (
         'Letters or vibes to the Editor should be sent only "by owl post" and with a\n'
@@ -753,10 +753,10 @@ def draw_edition_block(canvas, draw, box, issue_no: int, today_dt: date, today_s
     note_w = max(90.0, box_w - 6.0)
     note_left = (box_w - note_w) / 2.0
 
-    chosen_font = get_font("unifraktur", 10)
+    chosen_font = get_font("unifraktur", 15)
     chosen_lines = _wrap_to_pixel_width(ldraw, note_text, note_w, chosen_font)
     chosen_gap = 2
-    for cand_size in (11, 10, 9):
+    for cand_size in (16, 15, 14, 13, 12):
         nf = get_font("unifraktur", cand_size)
         lines = _wrap_to_pixel_width(ldraw, note_text, note_w, nf)
         gap = 2
@@ -778,7 +778,6 @@ def draw_edition_block(canvas, draw, box, issue_no: int, today_dt: date, today_s
 
     canvas.paste(layer, (x0, y0), layer)
 
-
 def draw_planets_block(canvas, draw, box, planet_rows, center_box, ink=(20, 18, 16)):
     x0, y0, x1, y1 = box
     rows = planet_rows[:7]
@@ -788,9 +787,9 @@ def draw_planets_block(canvas, draw, box, planet_rows, center_box, ink=(20, 18, 
     avail_h = max(20.0, float(cy1 - cy0))
     step_y = avail_h / len(rows)
     glyph_sz = min(13, max(10, int(step_y * 0.62)))
-    f_digit = get_font("unifraktur", 12)
-    f_ns = get_font("unifraktur", 11)
-    f_dm = get_font("unifraktur", 12)
+    f_digit = get_font("unifraktur", 15)
+    f_ns = get_font("unifraktur", 14)
+    f_dm = get_font("unifraktur", 15)
     right_edge = float(x1 - 2)
 
     for idx, (body, digit, sign_name, ns, dm) in enumerate(rows):
@@ -810,7 +809,6 @@ def draw_planets_block(canvas, draw, box, planet_rows, center_box, ink=(20, 18, 
         draw.text((cur_x, row_top), ns, font=f_ns, fill=ink)
         cur_x += ns_w
         draw.text((cur_x, row_top - 1), dm, font=f_dm, fill=ink)
-
 
 def ensure_vrt_tags(data: dict) -> dict:
     for key in ("A1_BODY", "A2_BODY", "A3_BODY"):
