@@ -11,13 +11,14 @@
       background: #14110d;
       display: flex;
       align-items: center;
-      justify-content: center;
+      justify-content: flex-start;
       overflow: hidden;
     }
     img {
-      max-width: 90vh;
-      max-height: 92vw;
+      max-width: 94vh;
+      max-height: 94vw;
       object-fit: contain;
+      transform: rotate(90deg);
       transform-origin: center center;
     }
   </style>
@@ -28,25 +29,12 @@
     const img = document.getElementById("edition");
     let tick = 0;
     const angle = 90; // zet op -90 voor linksom, of 0 voor rechtop
-
-    function applyLayout(reloadImage) {
-      const dx = ((tick % 5) - 2) * 4;
-      const dy = ((Math.floor(tick / 5) % 5) - 2) * 4;
-
-      // Positief bij 90deg schuift visueel iets omhoog/weg van de bodem; 0 = neutraal
-      const liftX = angle === 90 ? 18 : angle === -90 ? -18 : 0;
-      img.style.transform = `rotate(${angle}deg) translate(${dx + liftX}px, ${dy}px)`;
-
-      if (reloadImage) {
-        img.src = "latest.png?v=" + Date.now();
-      }
-    }
-
-    applyLayout(false);
-
     setInterval(() => {
       tick += 1;
-      applyLayout(true);
+      const dx = ((tick % 5) - 2) * 6;
+      const dy = ((Math.floor(tick / 5) % 5) - 2) * 6;
+      img.style.transform = `translate(${dx}px, ${dy}px) rotate(${angle}deg)`;
+      img.src = "latest.png?v=" + Date.now();
     }, 15 * 60 * 1000);
   </script>
 </body>
