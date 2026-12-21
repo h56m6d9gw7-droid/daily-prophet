@@ -29,13 +29,20 @@
     const img = document.getElementById("edition");
     let tick = 0;
     const angle = 90; // zet op -90 voor linksom, of 0 voor rechtop
-    setInterval(() => {
+
+    function updateEdition() {
       tick += 1;
       const dx = ((tick % 5) - 2) * 6;
       const dy = ((Math.floor(tick / 5) % 5) - 2) * 6;
-      img.style.transform = `translate(${dx}px, ${dy}px) rotate(${angle}deg)`;
+
+      // Schuif het beeld visueel maximaal naar links (met lichte marge voor de burn-in shift)
+      const shiftX = angle === 90 ? -180 : angle === -90 ? 180 : 0;
+      img.style.transform = `translate(${shiftX + dx}px, ${dy}px) rotate(${angle}deg)`;
       img.src = "latest.png?v=" + Date.now();
-    }, 15 * 60 * 1000);
+    }
+
+    updateEdition();
+    setInterval(updateEdition, 15 * 60 * 1000);
   </script>
 </body>
 </html>
