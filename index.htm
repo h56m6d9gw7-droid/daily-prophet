@@ -9,33 +9,52 @@
       width: 100%;
       height: 100%;
       background: #14110d;
+      overflow: hidden;
+    }
+    .stage {
+      position: fixed;
+      inset: 0;
       display: flex;
       align-items: center;
       justify-content: flex-start;
-      overflow: hidden;
+      transform: rotate(90deg);
+      transform-origin: center center;
     }
-    img {
+    #edition {
       max-width: 94vh;
       max-height: 94vw;
       object-fit: contain;
-      transform: rotate(90deg);
-      transform-origin: center center;
+      display: block;
+      will-change: transform;
     }
   </style>
 </head>
 <body>
-  <img id="edition" src="latest.png" alt="The Daily Prophet" />
+  <div class="stage">
+    <img id="edition" src="latest.png" alt="The Daily Prophet" />
+  </div>
   <script>
     const img = document.getElementById("edition");
+    const stage = document.querySelector(".stage");
+    const angle = 90; // -90 voor linksom, 0 voor rechtop
+    const shiftEnabled = true;
     let tick = 0;
-    const angle = 90; // zet op -90 voor linksom, of 0 voor rechtop
-    setInterval(() => {
-      tick += 1;
-      const dx = ((tick % 5) - 2) * 6;
-      const dy = ((Math.floor(tick / 5) % 5) - 2) * 6;
-      img.style.transform = `translate(${dx}px, ${dy}px) rotate(${angle}deg)`;
+
+    stage.style.transform = `rotate(${angle}deg)`;
+
+    function refresh() {
+      if (shiftEnabled) {
+        tick += 1;
+        const dx = ((tick % 5) - 2) * 4;
+        const dy = ((Math.floor(tick / 5) % 5) - 2) * 4;
+        img.style.transform = `translate(${dx}px, ${dy}px)`;
+      } else {
+        img.style.transform = "none";
+      }
       img.src = "latest.png?v=" + Date.now();
-    }, 15 * 60 * 1000);
+    }
+
+    setInterval(refresh, 15 * 60 * 1000);
   </script>
 </body>
 </html>
