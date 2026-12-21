@@ -47,7 +47,7 @@
       const dx = BURN_IN_STEP ? ((tick % 5) - 2) * BURN_IN_STEP : 0;
       const dy = BURN_IN_STEP ? ((Math.floor(tick / 5) % 5) - 2) * BURN_IN_STEP : 0;
 
-      img.style.transform = `translate(${SHIFT_X + dx}px, ${SHIFT_Y + dy}px) rotate(${ANGLE}deg)`;
+      img.style.transform = `translate(${SHIFT_X + dx}px, ${SHIFT_Y + dy}px) rotate(${ANGLE}deg) scale(1.02)`;
 
       if (reload) {
         img.src = "latest.png?v=" + Date.now();
