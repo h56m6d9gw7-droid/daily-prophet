@@ -15,8 +15,8 @@
       overflow: hidden;
     }
     img {
-      max-width: 92vh;
-      max-height: 94vw;
+      max-width: 90vh;
+      max-height: 92vw;
       object-fit: contain;
       transform-origin: center center;
     }
@@ -30,12 +30,12 @@
     const angle = 90; // zet op -90 voor linksom, of 0 voor rechtop
 
     function applyLayout(reloadImage) {
-      const dx = ((tick % 5) - 2) * 6;
-      const dy = ((Math.floor(tick / 5) % 5) - 2) * 6;
+      const dx = ((tick % 5) - 2) * 4;
+      const dy = ((Math.floor(tick / 5) % 5) - 2) * 4;
 
-      // Kleine offset in het geroteerde assenstelsel zodat de bodem niet wegvalt
-      const biasX = angle === 90 ? -24 : angle === -90 ? 24 : 0;
-      img.style.transform = `rotate(${angle}deg) translate(${dx + biasX}px, ${dy}px)`;
+      // Positief bij 90deg schuift visueel iets omhoog/weg van de bodem; 0 = neutraal
+      const liftX = angle === 90 ? 18 : angle === -90 ? -18 : 0;
+      img.style.transform = `rotate(${angle}deg) translate(${dx + liftX}px, ${dy}px)`;
 
       if (reloadImage) {
         img.src = "latest.png?v=" + Date.now();
