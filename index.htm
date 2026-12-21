@@ -10,53 +10,56 @@
       height: 100%;
       background: #14110d;
       overflow: hidden;
-    }
-    .stage {
-      position: fixed;
-      inset: 0;
       display: flex;
       align-items: center;
       justify-content: center;
-      transform: rotate(90deg);
-      transform-origin: center center;
     }
     #edition {
-      max-width: 94vh;
-      max-height: 94vw;
       object-fit: contain;
       display: block;
-      will-change: transform;
+      transform-origin: center center;
     }
   </style>
 </head>
 <body>
-  <div class="stage">
-    <img id="edition" src="latest.png" alt="The Daily Prophet" />
-  </div>
+  <img id="edition" src="latest.png" alt="The Daily Prophet" />
   <script>
     const img = document.getElementById("edition");
-    const stage = document.querySelector(".stage");
 
-    const angle = 90;       // -90 voor linksom, 0 voor rechtop
-    const shiftPx = 3;        // kleine burn-in stap (houd <= 4 om randen te sparen)
-    const biasX = 0;          // stel bij in stappen van 20 als je hem verder wilt schuiven
+    // === HIER ZELF INSTELLEN ===
+    const MAX_WIDTH  = "94vh"; // Formaat (breedte-limiet vóór rotatie, bijv. "85vh" - "100vh")
+    const MAX_HEIGHT = "94vw"; // Formaat (hoogte-limiet vóór rotatie, bijv. "85vw" - "100vw")
+
+    const ANGLE = 90;        // Rotatie in graden: 90, -90 of 0
+    const SHIFT_X = 0;         // Verschuiving over X-as in pixels (negatief / positief)
+    const SHIFT_Y = 0;         // Verschuiving over Y-as in pixels (negatief / positief)
+
+    const BURN_IN_STEP = 0;    // 0 = uit; bijv. 3 voor kleine burn-in verschuiving
+    const REFRESH_MIN = 15;    // Herlaad-interval in minuten
+    // ===========================
+
+    img.style.maxWidth = MAX_WIDTH;
+    img.style.maxHeight = MAX_HEIGHT;
+
     let tick = 0;
 
-    stage.style.transform = `rotate(${angle}deg)`;
+    function render(reload) {
+      const dx = BURN_IN_STEP ? ((tick % 5) - 2) * BURN_IN_STEP : 0;
+      const dy = BURN_IN_STEP ? ((Math.floor(tick / 5) % 5) - 2) * BURN_IN_STEP : 0;
 
-    function applyTransform() {
-      const dx = ((tick % 5) - 2) * shiftPx;
-      const dy = ((Math.floor(tick / 5) % 5) - 2) * shiftPx;
-      img.style.transform = `translate(${dx + biasX}px, ${dy}px)`;
+      img.style.transform = `translate(${SHIFT_X + dx}px, ${SHIFT_Y + dy}px) rotate(${ANGLE}deg)`;
+
+      if (reload) {
+        img.src = "latest.png?v=" + Date.now();
+      }
     }
 
-    applyTransform();
+    render(false);
 
     setInterval(() => {
       tick += 1;
-      applyTransform();
-      img.src = "latest.png?v=" + Date.now();
-    }, 15 * 60 * 1000);
+      render(true);
+    }, REFRESH_MIN * 60 * 1000);
   </script>
 </body>
 </html>
