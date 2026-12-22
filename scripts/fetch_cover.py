@@ -9,7 +9,7 @@ from google.genai import types
 ROOT = Path(__file__).resolve().parent.parent
 EDITION_PATH = ROOT / "edition.json"
 COVER_PATH = ROOT / "cover_today.png"
-MODEL = "gemini-3-pro-image-preview"
+MODEL = "gemini-nano-banana-3"
 
 def _clean(val: object, max_len: int | None = None) -> str:
     txt = re.sub(r"\s+", " ", str(val or "")).strip()
