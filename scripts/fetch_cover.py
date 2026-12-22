@@ -21,7 +21,7 @@ def _clean(val: object, max_len: int | None = None) -> str:
 def build_layout_prompt(edition: dict) -> str:
     edition_json = json.dumps(edition, indent=2, ensure_ascii=False)
     return (
-        "Generate a single vertical newspaper interior layout block (aspect ratio 7:8), "
+        "Generate a single vertical newspaper interior layout block (aspect ratio 3:4), "
         "designed to sit strictly BELOW an existing masthead, capturing the chaotic, kinetic "
         "editorial energy of The Daily Prophet.\n\n"
         "Hard constraints (do not break):\n"
@@ -61,7 +61,7 @@ def call_gemini_image(api_key: str, prompt: str) -> bytes:
         config=types.GenerateContentConfig(
             response_modalities=["IMAGE"],
             image_config=types.ImageConfig(
-                aspect_ratio="7:8",
+                aspect_ratio="3:4",
             ),
         ),
     )
