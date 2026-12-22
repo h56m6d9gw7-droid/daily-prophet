@@ -21,17 +21,16 @@ jobs:
           python-version: "3.11"
 
       - name: Pakketten installeren
-        run: pip install pillow beautifulsoup4
+        run: pip install pillow beautifulsoup4 google-genai
 
       - name: VRT ophalen en redactie draaien
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python scripts/fetch_editor.py
 
-      - name: Cover ophalen via gratis API
+      - name: Cover ophalen via betaalde API
         env:
-          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
-          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          GEMINI_PAID_API_KEY: ${{ secrets.GEMINI_PAID_API_KEY }}
         run: python scripts/fetch_cover.py
 
       - name: Editie bouwen
