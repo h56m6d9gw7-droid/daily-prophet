@@ -830,11 +830,19 @@ def build_page(weather_rows, zodiac_token_rows, planet_rows, today_sign, output_
     h_img = load_asset("header").resize((hx1 - hx0, hy1 - hy0), Image.Resampling.LANCZOS)
     header_tint = sample_header_tint(h_img)
 
+    cover_path = find_cover()
+    cover_img = None
+    if cover_path is not None:
+        with Image.open(cover_path) as cov:
+            cover_img = cov.convert("RGB")
+
+    page_tint = sample_header_tint(cover_img) if cover_img is not None else header_tint
+
     canvas = build_parchment_background(
         WIDTH,
         HEIGHT,
         seed=int(today.strftime("%Y%m%d")),
-        base_color=header_tint,
+        base_color=page_tint,
     )
     draw = ImageDraw.Draw(canvas)
     ink = (20, 18, 16)
