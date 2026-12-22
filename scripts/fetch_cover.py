@@ -60,9 +60,7 @@ def call_gemini_image(api_key: str, prompt: str) -> bytes:
         contents=prompt,
         config=types.GenerateContentConfig(
             response_modalities=["IMAGE"],
-            image_config=types.ImageConfig(
-                aspect_ratio="4:5",
-            ),
+            image_config=types.ImageConfig(),
         ),
     )
 
