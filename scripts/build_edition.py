@@ -815,10 +815,19 @@ def draw_planets_block(canvas, draw, box, planet_rows, center_box, ink=(20, 18, 
         draw.text((cur_x, row_top - 1), dm, font=f_dm, fill=ink)
 
 def ensure_vrt_tags(data: dict) -> dict:
-    for key in ("A1_BODY", "A2_BODY", "A3_BODY"):
+    expected = {
+        "A1_BODY": "[vrt]",
+        "A2_BODY": "[SD]",
+        "A3_BODY": "[vrt]",
+    }
+    for key, tag in expected.items():
         val = str(data.get(key, "")).strip()
-        if val and "[vrt]" not in val.lower():
-            data[key] = f"{val} [vrt]"
+        if not val:
+            continue
+        low = val.lower()
+        if "[vrt]" in low or "[sd]" in low:
+            continue
+        data[key] = f"{val} {tag}"
     return data
 
 
