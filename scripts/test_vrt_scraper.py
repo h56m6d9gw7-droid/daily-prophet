@@ -21,17 +21,43 @@ SCIENCE_HINTS = (
 )
 SIDE_HINTS = (
     "/cultuur", "/media", "/muziek", "/film", "/boeken",
-    "/regio", "/dieren", "/lifestyle", "/opmerkelijk",
+    "/regio", "/dieren", "/lifestyle", "/opmerkelijk", "/expo",
 )
-HARD_SKIP_HINTS = ("/liveblog", "/video/", "/podcast")
+HARD_SKIP_HINTS = (
+    "/liveblog", "/video/", "/podcast",
+    "images.vrt.be", ".jpg", ".jpeg", ".png", ".webp",
+)
 
 
 def _local_tag(tag: str) -> str:
     return tag.split("}", 1)[-1].lower() if tag else ""
 
 
+def _is_article_url(url: str) -> bool:
+    u = (url or "").strip().lower()
+    if not u.startswith("http"):
+        return False
+    return not any(bad in u for bad in HARD_SKIP_HINTS)
+
+
+def _extract_best_link(node: ET.Element) -> str:
+    for child in node:
+        if _local_tag(child.tag) == "link":
+            href = (child.attrib.get("href") or child.text or "").strip()
+            rel = (child.attrib.get("rel") or "").lower()
+            if _is_article_url(href) and rel != "enclosure":
+                return href
+    for child in node:
+        if _local_tag(child.tag) in ("guid", "id") and child.text:
+            candidate = child.text.strip()
+            if _is_article_url(candidate):
+                return candidate
+    return ""
+
+
 def _classify(item: dict) -> str:
-    hay = f"{item.get('link', '')} {item.get('title', '')} {item.get('text', '')}".lower()
+    cats = " ".join(item.get("categories", []))
+    hay = f"{item.get('link', '')} {cats} {item.get('title', '')}".lower()
     if any(h in hay for h in SCIENCE_HINTS):
         return "science"
     if any(h in hay for h in SIDE_HINTS):
@@ -67,22 +93,36 @@ def main() -> None:
         xml_data = resp.read()
 
     root = ET.fromstring(xml_data)
-    nodes = [el for el in root.iter() if _local_tag(el.tag) in ("entry", "item")][:25]
+    nodes = [el for el in root.iter() if _local_tag(el.tag) in ("entry", "item")][:35]
 
     candidates = []
+    skipped_no_link = 0
     for node in nodes:
-        title = desc = link = ""
+        title = desc = ""
+        categories = []
+        link = _extract_best_link(node)
+
         for child in node:
             t = _local_tag(child.tag)
             if t == "title" and child.text and not title:
                 title = child.text.strip()
             elif t in ("summary", "description", "content") and child.text and not desc:
                 desc = BeautifulSoup(child.text, "html.parser").get_text(" ", strip=True)
-            elif t == "link":
-                link = (child.attrib.get("href") or child.text or "").strip()
-        if not title or any(bad in link.lower() for bad in HARD_SKIP_HINTS):
+            elif t == "category" and child.text:
+                categories.append(child.text.strip())
+
+        if not title:
             continue
-        candidates.append({"title": title, "desc": desc, "link": link})
+        if not link:
+            skipped_no_link += 1
+            continue
+
+        candidates.append({
+            "title": title,
+            "desc": desc,
+            "link": link,
+            "categories": categories,
+        })
 
     picked = []
     used = set()
@@ -96,6 +136,7 @@ def main() -> None:
                 picked.append({
                     "role": role,
                     "bucket": _classify(c),
+                    "categories": c["categories"],
                     "title": c["title"],
                     "text": body,
                     "source": "VRT NWS",
@@ -117,6 +158,7 @@ def main() -> None:
         picked.append({
             "role": "extra",
             "bucket": _classify(c),
+            "categories": c["categories"],
             "title": c["title"],
             "text": body,
             "source": "VRT NWS",
@@ -127,6 +169,8 @@ def main() -> None:
     payload = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "candidates_checked": len(candidates),
+        "skipped_no_link": skipped_no_link,
+        "sample_links": [c["link"] for c in candidates[:8]],
         "articles": picked,
     }
 
