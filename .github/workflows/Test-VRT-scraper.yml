@@ -18,8 +18,6 @@ jobs:
         run: pip install beautifulsoup4
       - name: Run test scraper
         run: python scripts/test_vrt_scraper.py
-      - name: Run science test scraper
-        run: python scripts/test_science_feeds.py
       - name: Commit test JSON
         run: |
           git config user.name "github-actions[bot]"
