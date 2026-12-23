@@ -15,11 +15,9 @@ HTTP_HEADERS = {
 }
 
 FEEDS = [
-    ("NASA", "https://www.nasa.gov/news-release/feed/"),
-    ("Phys.org", "https://phys.org/rss-feed/"),
-    ("Quanta Magazine", "https://www.quantamagazine.org/feed/"),
-    ("EOS Wetenschap", "https://www.eoswetenschap.eu/rss.xml"),
-    ("Scientias", "https://scientias.nl/feed/"),
+    ("BBC Science", "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml"),
+    ("ScienceDaily", "https://www.sciencedaily.com/rss/top/science.xml"),
+    ("Ars Technica Science", "https://feeds.arstechnica.com/arstechnica/science"),
 ]
 
 HARD_SKIP_HINTS = (
