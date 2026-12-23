@@ -1,0 +1,34 @@
+name: Fetch Editor Only
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch-editor:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repo ophalen
+        uses: actions/checkout@v4
+
+      - name: Python installeren
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Pakketten installeren
+        run: pip install beautifulsoup4
+
+      - name: Redactie draaien (fetch_editor.py)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scripts/fetch_editor.py
+
+      - name: Alleen edition.json committen indien gewijzigd
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add edition.json
+          git diff --cached --quiet || (git commit -m "Update edition.json via fetch_editor" && git push)
