@@ -36,7 +36,7 @@ def build_layout_prompt(edition: dict) -> str:
         "white paper patches).\n"
         '- Every item below MUST appear clearly and legibly somewhere on the page, with "Muggle" '
         "titles preserved.\n"
-        '- Preserve the exact tag "[vrt]" once at the end of A1, A2, and A3 as the source credit.\n\n'
+        '- Preserve the exact tag "[vrt]" once at the end of A1, A3 and the exact tag "[SD]" at the end of A2 as the source credit.\n\n'
         "Creative freedom (vary naturally each day):\n"
         "- Choose your own asymmetric, rebellious broadsheet composition; the lead story does NOT "
         "have to sit at the very top, and boxes/columns may interlock, overlap slightly, or wrap "
