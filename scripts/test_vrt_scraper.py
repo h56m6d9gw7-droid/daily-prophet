@@ -7,25 +7,24 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT_JSON = ROOT / "data" / "vrt_test.json"
+OUT_JSON = ROOT / "data" / "science_test.json"
 
-VRT_RSS_URL = "https://vrtnws.be/nl.rss.articles.xml"
 HTTP_HEADERS = {
     "User-Agent": "DailyProphetBot/1.0 (+https://github.com/h56m6d9gw7-droid/daily-prophet)",
-    "Accept-Language": "nl-BE,nl;q=0.9,en;q=0.5",
+    "Accept-Language": "nl-BE,nl;q=0.9,en;q=0.8",
 }
 
-SCIENCE_HINTS = (
-    "/wetenschap", "/ruimte", "/klimaat", "/gezondheid",
-    "/tech", "/technologie", "/ai", "/onderzoek",
-)
-SIDE_HINTS = (
-    "/cultuur", "/media", "/muziek", "/film", "/boeken",
-    "/regio", "/dieren", "/lifestyle", "/opmerkelijk", "/expo",
-)
+FEEDS = [
+    ("NASA", "https://www.nasa.gov/news-release/feed/"),
+    ("Phys.org", "https://phys.org/rss-feed/"),
+    ("Quanta Magazine", "https://www.quantamagazine.org/feed/"),
+    ("EOS Wetenschap", "https://www.eoswetenschap.eu/rss.xml"),
+    ("Scientias", "https://scientias.nl/feed/"),
+]
+
 HARD_SKIP_HINTS = (
-    "/liveblog", "/video/", "/podcast",
-    "images.vrt.be", ".jpg", ".jpeg", ".png", ".webp",
+    "/video/", "/podcast",
+    ".jpg", ".jpeg", ".png", ".webp",
 )
 
 
@@ -55,123 +54,68 @@ def _extract_best_link(node: ET.Element) -> str:
     return ""
 
 
-def _classify(item: dict) -> str:
-    cats = " ".join(item.get("categories", []))
-    hay = f"{item.get('link', '')} {cats} {item.get('title', '')}".lower()
-    if any(h in hay for h in SCIENCE_HINTS):
-        return "science"
-    if any(h in hay for h in SIDE_HINTS):
-        return "side"
-    return "general"
+def _clean_html(raw: str) -> str:
+    if not raw:
+        return ""
+    txt = BeautifulSoup(raw, "html.parser").get_text(" ", strip=True)
+    return re.sub(r"\s+", " ", txt).strip()
 
 
-def _fetch_body(link: str, fallback_desc: str, max_chars: int = 1800) -> str:
-    body_text = fallback_desc
-    if link:
-        try:
-            req = urllib.request.Request(link, headers=HTTP_HEADERS)
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                html = resp.read()
-            soup = BeautifulSoup(html, "html.parser")
-            for bad in soup.select("nav, footer, aside, script, style, noscript"):
-                bad.decompose()
-            paragraphs = [
-                p.get_text(" ", strip=True)
-                for p in soup.select("article p, main p")
-                if len(p.get_text(" ", strip=True)) > 45
-            ]
-            if paragraphs:
-                body_text = " ".join(paragraphs)
-        except Exception as exc:
-            print(f"Artikeltekst overgeslagen ({link}): {exc}")
-    return re.sub(r"\s+", " ", body_text).strip()[:max_chars]
+def fetch_feed(name: str, url: str, limit: int = 3, max_chars: int = 1200) -> dict:
+    result = {
+        "source": name,
+        "feed_url": url,
+        "status": "ok",
+        "error": None,
+        "articles": [],
+    }
+    try:
+        req = urllib.request.Request(url, headers=HTTP_HEADERS)
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            xml_data = resp.read()
+
+        root = ET.fromstring(xml_data)
+        nodes = [el for el in root.iter() if _local_tag(el.tag) in ("entry", "item")][:limit]
+
+        for node in nodes:
+            title = desc = content_encoded = ""
+            link = _extract_best_link(node)
+
+            for child in node:
+                t = _local_tag(child.tag)
+                if t == "title" and child.text and not title:
+                    title = child.text.strip()
+                elif t in ("description", "summary") and child.text and not desc:
+                    desc = _clean_html(child.text)
+                elif t in ("encoded", "content") and child.text and not content_encoded:
+                    content_encoded = _clean_html(child.text)
+
+            text = content_encoded if len(content_encoded) > len(desc) else desc
+            text = text[:max_chars]
+
+            if title:
+                result["articles"].append({
+                    "title": title,
+                    "text": text,
+                    "text_length": len(text),
+                    "link": link,
+                })
+    except Exception as exc:
+        result["status"] = "error"
+        result["error"] = f"{type(exc).__name__}: {exc}"
+
+    return result
 
 
 def main() -> None:
-    req = urllib.request.Request(VRT_RSS_URL, headers=HTTP_HEADERS)
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        xml_data = resp.read()
-
-    root = ET.fromstring(xml_data)
-    nodes = [el for el in root.iter() if _local_tag(el.tag) in ("entry", "item")][:35]
-
-    candidates = []
-    skipped_no_link = 0
-    for node in nodes:
-        title = desc = ""
-        categories = []
-        link = _extract_best_link(node)
-
-        for child in node:
-            t = _local_tag(child.tag)
-            if t == "title" and child.text and not title:
-                title = child.text.strip()
-            elif t in ("summary", "description", "content") and child.text and not desc:
-                desc = BeautifulSoup(child.text, "html.parser").get_text(" ", strip=True)
-            elif t == "category" and child.text:
-                categories.append(child.text.strip())
-
-        if not title:
-            continue
-        if not link:
-            skipped_no_link += 1
-            continue
-
-        candidates.append({
-            "title": title,
-            "desc": desc,
-            "link": link,
-            "categories": categories,
-        })
-
-    picked = []
-    used = set()
-
-    def take(role: str, pred) -> None:
-        for c in candidates:
-            if c["link"] in used:
-                continue
-            if pred(c):
-                body = _fetch_body(c["link"], c["desc"])
-                picked.append({
-                    "role": role,
-                    "bucket": _classify(c),
-                    "categories": c["categories"],
-                    "title": c["title"],
-                    "text": body,
-                    "source": "VRT NWS",
-                    "link": c["link"],
-                })
-                used.add(c["link"])
-                return
-
-    take("lead", lambda c: True)
-    take("science", lambda c: _classify(c) == "science")
-    take("side", lambda c: _classify(c) == "side")
-
-    for c in candidates:
-        if len(picked) >= 3:
-            break
-        if c["link"] in used:
-            continue
-        body = _fetch_body(c["link"], c["desc"])
-        picked.append({
-            "role": "extra",
-            "bucket": _classify(c),
-            "categories": c["categories"],
-            "title": c["title"],
-            "text": body,
-            "source": "VRT NWS",
-            "link": c["link"],
-        })
-        used.add(c["link"])
+    sources_out = []
+    for name, url in FEEDS:
+        print(f"Ophalen: {name} ({url})")
+        sources_out.append(fetch_feed(name, url, limit=3))
 
     payload = {
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
-        "candidates_checked": len(candidates),
-        "skipped_no_link": skipped_no_link,
-        "sample_links": [c["link"] for c in candidates[:8]],
-        "articles": picked,
+        "sources": sources_out,
     }
 
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
@@ -179,7 +123,7 @@ def main() -> None:
         json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
-    print(f"Geschreven naar {OUT_JSON} ({len(picked)} artikels uit {len(candidates)} kandidaten).")
+    print(f"Geschreven naar {OUT_JSON}")
 
 
 if __name__ == "__main__":
