@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 EDITION_PATH = ROOT / "edition.json"
 VRT_RSS_URL = "https://www.vrt.be/vrtnws/nl.rss.articles.xml"
 SCIENCEDAILY_RSS_URL = "https://www.sciencedaily.com/rss/top/science.xml"
+SD_SEEN_PATH = ROOT / "data" / "sd_seen.json"
 
 BLOCKED_MODEL_PARTS = (
     "tts",
@@ -102,37 +103,88 @@ def fetch_vrt_top_articles(limit: int = 2, max_chars_per_article: int = 1800) ->
     return articles
 
 
-def fetch_sciencedaily_top_article(max_chars: int = 1200) -> dict | None:
+SD_SEEN_PATH = ROOT / "data" / "sd_seen.json"
+
+
+def _load_sd_seen(max_keep: int = 80) -> list[str]:
+    if not SD_SEEN_PATH.exists():
+        return []
+    try:
+        data = json.loads(SD_SEEN_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return [str(x).strip() for x in data if str(x).strip()][-max_keep:]
+    except Exception:
+        pass
+    return []
+
+
+def _save_sd_seen(keys: list[str], max_keep: int = 80) -> None:
+    SD_SEEN_PATH.parent.mkdir(parents=True, exist_ok=True)
+    trimmed = list(dict.fromkeys(k for k in keys if k))[-max_keep:]
+    SD_SEEN_PATH.write_text(
+        json.dumps(trimmed, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+
+def fetch_sciencedaily_top_article(
+    max_chars: int = 1200,
+    pool_size: int = 15,
+    mark_seen: bool = True,
+) -> dict | None:
     try:
         req = urllib.request.Request(SCIENCEDAILY_RSS_URL, headers=HTTP_HEADERS)
         with urllib.request.urlopen(req, timeout=15) as resp:
             xml_data = resp.read()
 
         root = ET.fromstring(xml_data)
-        node = next((el for el in root.iter() if _local_tag(el.tag) in ("entry", "item")), None)
-        if node is None:
+        nodes = [el for el in root.iter() if _local_tag(el.tag) in ("entry", "item")][:pool_size]
+        if not nodes:
             return None
 
-        title = desc = ""
-        link = _extract_link(node)
-        for child in node:
-            t = _local_tag(child.tag)
-            if t == "title" and child.text and not title:
-                title = child.text.strip()
-            elif t in ("summary", "description", "content") and child.text and not desc:
-                desc = _clean_html(child.text)
+        candidates = []
+        for node in nodes:
+            title = desc = ""
+            link = _extract_link(node)
+            for child in node:
+                t = _local_tag(child.tag)
+                if t == "title" and child.text and not title:
+                    title = child.text.strip()
+                elif t in ("summary", "description", "content") and child.text and not desc:
+                    desc = _clean_html(child.text)
+            if title:
+                key = link or title.lower()
+                candidates.append({
+                    "key": key,
+                    "title": title,
+                    "text": desc[:max_chars],
+                    "link": link,
+                })
 
-        body_text = desc[:max_chars]
-        if not title:
+        if not candidates:
             return None
+
+        seen = _load_sd_seen()
+        seen_set = set(seen)
+
+        # Kies het eerste nog niet eerder gebruikte artikel
+        chosen = next((c for c in candidates if c["key"] not in seen_set), None)
+        if chosen is None:
+            # Fallback als alle 15 feed-items al gebruikt zijn: pak de oudste uit de pool
+            chosen = candidates[-1]
+            print("ScienceDaily: alle recente items al gezien, fallback op laatste in pool.")
+
+        if mark_seen:
+            seen.append(chosen["key"])
+            _save_sd_seen(seen)
 
         return {
             "role": "science",
-            "title": title,
-            "text": body_text,
+            "title": chosen["title"],
+            "text": chosen["text"],
             "source": "ScienceDaily",
             "tag": "[SD]",
-            "link": link,
+            "link": chosen["link"],
         }
     except Exception as exc:
         print(f"ScienceDaily overgeslagen: {type(exc).__name__}: {exc}")
