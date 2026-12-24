@@ -44,7 +44,7 @@ jobs:
           import shutil
           from PIL import Image
 
-          stamp = datetime.now().strftime("%Y-%m-%d")
+          stamp = datetime.now().strftime("%m-%d")
           archive_dir = Path("covers")
           archive_dir.mkdir(exist_ok=True)
 
