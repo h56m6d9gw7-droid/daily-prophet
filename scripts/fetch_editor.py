@@ -188,7 +188,8 @@ def editor_with_gemini(articles: list[dict], api_key: str) -> dict:
         "Schrijf volwaardige, korte nieuwsberichten in het Engels in A1_BODY, A2_BODY en A3_BODY. "
         "Zet '[vrt]' aan het einde van A1_BODY en A3_BODY. "
         "Zet '[SD]' aan het einde van A2_BODY (of '[vrt]' als A2 uit een VRT-fallback komt). "
-        "Zet GEEN broncode bij CANON_BODY of FLUFF_BODY. "
+        "Beschrijf A1_ILLUSTRATION altijd als een statische zwart-wit kopergravure of sepia-ets (engraving / etching / crosshatching) voor een krant — NOOIT als een 'moving photograph', video, animatie of foto. "
+        "Zet GEEN bronvermelding of tag bij CANON_BODY of FLUFF_BODY. "
         "Geef alleen geldige JSON terug.\n\n"
         f"Artikelen:\n{json.dumps(articles, ensure_ascii=False)}"
     )
