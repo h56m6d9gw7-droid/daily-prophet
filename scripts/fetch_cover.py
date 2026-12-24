@@ -48,8 +48,8 @@ def build_layout_prompt(edition: dict) -> str:
         '(caption: "{A1_CAPTION}") | Body: {A1_BODY}\n'
         '- Secondary story: "{A2_HEADLINE}" — {A2_BODY}\n'
         '- Brief: "{A3_HEADLINE}" — {A3_BODY}\n'
-        '- Canon note: "{CANON_HEADLINE}" — {CANON_BODY}\n'
-        '- Wizarding fluff: "{FLUFF_HEADLINE}" — {FLUFF_BODY}\n\n'
+        '- Daily Notice: "{CANON_HEADLINE}" — {CANON_BODY}\n'
+        '- Oddity: "{FLUFF_HEADLINE}" — {FLUFF_BODY}\n\n'
         f"{edition_json}"
     )
 
