@@ -36,9 +36,34 @@ jobs:
       - name: Editie bouwen
         run: python scripts/build_edition.py
 
+      - name: Archive cover & JSON
+        run: |
+          python - <<'EOF'
+          from datetime import datetime
+          from pathlib import Path
+          import shutil
+          from PIL import Image
+
+          stamp = datetime.now().strftime("%Y-%m-%d")
+          archive_dir = Path("covers")
+          archive_dir.mkdir(exist_ok=True)
+
+          for src_name in ("cover_today.png", "cover_today.PNG", "cover_today.jpg", "cover_today.JPEG", "cover_today.webp"):
+              src = Path(src_name)
+              if src.exists():
+                  with Image.open(src) as im:
+                      im.convert("RGB").save(archive_dir / f"{stamp}.jpg", format="JPEG", quality=90, optimize=True)
+                  break
+
+          edition = Path("edition.json")
+          if edition.exists():
+              shutil.copyfile(edition, archive_dir / f"{stamp}.json")
+          EOF
+
       - name: Resultaat terugzetten op GitHub
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add edition.json latest.png cover_today.png 2>/dev/null || git add edition.json latest.png
+          git add edition.json latest.png covers/
+          git add cover_today.png 2>/dev/null || true
           git diff --cached --quiet || (git commit -m "Update daily edition" && git push)
