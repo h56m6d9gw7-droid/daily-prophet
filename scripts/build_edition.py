@@ -746,7 +746,7 @@ def draw_edition_block(canvas, draw, box, issue_no: int, today_dt: date, today_s
     ey += ldraw.textbbox((0, 0), "TODAY", font=f_today)[3] + 5
 
     note_text = (
-        "Letters or vibes to Editor\n"
+        "Letters or vibes to the Editor\n"
         'should be sent "by owl post"\n'
         "and with a clear mind to\n"
         "The Daily Prophet - UK"
@@ -756,7 +756,7 @@ def draw_edition_block(canvas, draw, box, issue_no: int, today_dt: date, today_s
     pad_x = 4.0
     col_w = max(80.0, box_w - pad_x * 2.0)
 
-    chosen_font = get_font("unifraktur", 13)
+    chosen_font = get_font("unifraktur", 15)
     chosen_lines = _wrap_to_pixel_width(ldraw, note_text, col_w + 8.0, chosen_font)
     chosen_gap = 1
     for cand_size in (14, 13, 12, 11, 10):
