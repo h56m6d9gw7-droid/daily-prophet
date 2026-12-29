@@ -34,7 +34,7 @@ def build_layout_prompt(edition: dict) -> str:
         "- Base parchment color must match #C7AF8D across the full block with dark ink (#141210), "
         "subtle letterpress grain, and authentic print wear (no heavy edge vignette or bright "
         "white paper patches).\n"
-        '- Every item below MUST appear clearly and legibly somewhere on the page, with "Muggle" '
+        '- Every item below MUST appear only once, clearly and legibly somewhere on the page, with "Muggle" '
         "titles preserved.\n"
         '- Preserve the exact tag "[vrt]" once at the end of A1, A3 and the exact tag "[SD]" at the end of A2 as the source credit.\n\n'
         "Creative freedom (vary naturally each day):\n"
