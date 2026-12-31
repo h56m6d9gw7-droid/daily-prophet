@@ -47,8 +47,36 @@ def select_patches(boxes: list[dict], max_patches: int = 3) -> list[dict]:
 
     return [item[4] for item in picked]
 
+BODY_KEYS = ("A1_BODY", "A2_BODY", "A3_BODY", "CANON_BODY", "FLUFF_BODY")
 
-def detect_boxes(image_path: Path, api_key: str, model: str = DEFAULT_MODEL) -> tuple[str, list[dict], list[dict]]:
+
+def build_compact_edition_context(edition_path: Path | None, max_body_chars: int = 240) -> str:
+    if not edition_path or not edition_path.exists():
+        return ""
+    try:
+        data = json.loads(edition_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"Waarschuwing: kon edition.json niet lezen ({exc}); verder zonder JSON.")
+        return ""
+
+    if not isinstance(data, dict):
+        return ""
+
+    bodies = {}
+    for key in BODY_KEYS:
+        txt = re.sub(r"\s+", " ", str(data.get(key) or "")).strip()
+        if txt:
+            bodies[key] = txt[:max_body_chars] + ("…" if len(txt) > max_body_chars else "")
+
+    if not bodies:
+        return ""
+    return (
+        "Edition bodies (for spotting duplicates/garbled repeats only; NOT for extra boxes):\n"
+        + json.dumps(bodies, ensure_ascii=False)
+    )
+
+
+def detect_boxes(image_path: Path, api_key: str, model: str = DEFAULT_MODEL, edition_path: Path | None = None, ) -> tuple[str, list[dict], list[dict]]:
     with Image.open(image_path) as im:
         rgb = im.convert("RGB")
         rgb.thumbnail((1400, 1800))
@@ -65,6 +93,10 @@ def detect_boxes(image_path: Path, api_key: str, model: str = DEFAULT_MODEL) -> 
         "Use normalized integer coordinates from 0 to 1000. "
         'Only return {"boxes": []} if the page looks completely clean.'
     )
+
+    edition_ctx = build_compact_edition_context(edition_path)
+    if edition_ctx:
+        prompt = f"{prompt}\n\n{edition_ctx}"
 
     payload = {
         "contents": [{
@@ -121,11 +153,16 @@ def main() -> None:
     model_name = os.environ.get("GEMINI_DETECT_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
 
     src = Path(sys.argv[1])
+    edition_arg = Path(sys.argv[2]) if len(sys.argv) >= 3 else None
     if not src.exists():
         raise FileNotFoundError(f"Bestand niet gevonden: {src}")
 
-    model, raw_boxes, boxes = detect_boxes(src, api_key, model=model_name)
-    print(f"Model: {model} | Ruwe vakken: {len(raw_boxes)} | Gekozen vakken: {len(boxes)}")
+    model, raw_boxes, boxes = detect_boxes(
+        src,
+        api_key,
+        model=model_name,
+        edition_path=edition_arg,
+    )
 
     with Image.open(src) as im:
         canvas = im.convert("RGB")
