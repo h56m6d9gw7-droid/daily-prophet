@@ -122,6 +122,31 @@ def detect_boxes(image_path: Path, api_key: str) -> tuple[str, list[dict]]:
 
     raise RuntimeError(f"Geen model kon vakken teruggeven: {last_err}")
 
+def select_patches(boxes: list[dict], max_patches: int = 3) -> list[dict]:
+    coords = []
+    for b in boxes:
+        raw = b.get("box_2d") or b.get("box")
+        if isinstance(raw, list) and len(raw) == 4:
+            ymin, xmin, ymax, xmax = [int(v) for v in raw]
+            coords.append((ymin, xmin, ymax, xmax, b))
+
+    picked = []
+    for ymin, xmin, ymax, xmax, b in coords:
+        # Check of dit vak een "buur-paar" is met een al gekozen vak op dezelfde hoogte
+        is_pair_dup = False
+        for py0, px0, py1, px1, _ in picked:
+            ov_y = max(0, min(ymax, py1) - max(ymin, py0))
+            min_h = max(1, min(ymax - ymin, py1 - py0))
+            if ov_y / min_h > 0.65 and abs(xmin - px0) > 80:
+                is_pair_dup = True
+                break
+        if is_pair_dup:
+            continue
+        picked.append((ymin, xmin, ymax, xmax, b))
+        if len(picked) >= max_patches:
+            break
+
+    return [item[4] for item in picked]
 
 def main() -> None:
     if len(sys.argv) < 2:
