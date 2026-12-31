@@ -59,7 +59,7 @@ def detect_boxes(image_path: Path, api_key: str) -> tuple[str, list[dict]]:
         rgb.save(buf, format="JPEG", quality=85)
         img_b64 = __import__("base64").b64encode(buf.getvalue()).decode("ascii")
 
-   prompt = (
+    prompt = (
         "Inspect this newspaper cover for duplicated, near-identical, or garbled/repeated "
         "text columns or paragraphs side by side or nearby (for example, the same article body "
         "appearing twice in adjacent columns). Also flag the single most suspicious repeated "
