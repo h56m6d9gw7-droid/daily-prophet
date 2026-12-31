@@ -12,6 +12,7 @@ EDITION_PATH = ROOT / "edition.json"
 VRT_RSS_URL = "https://www.vrt.be/vrtnws/nl.rss.articles.xml"
 SCIENCEDAILY_RSS_URL = "https://www.sciencedaily.com/rss/top/science.xml"
 SD_SEEN_PATH = ROOT / "data" / "sd_seen.json"
+MIN_A1_CHARS = 700
 
 BLOCKED_MODEL_PARTS = (
     "tts",
@@ -327,7 +328,7 @@ def fallback_edition(articles: list[dict], a2_is_sciencedaily: bool = True) -> d
 def main() -> None:
     vrt_articles: list[dict] = []
     try:
-        vrt_articles = fetch_vrt_top_articles(limit=3)
+        vrt_articles = fetch_vrt_top_articles(limit=8)
         print(f"Opgehaald: {len(vrt_articles)} VRT-artikels")
     except Exception as exc:
         print(f"VRT scrape fout: {type(exc).__name__}: {exc}")
@@ -335,15 +336,23 @@ def main() -> None:
     sd_article = fetch_sciencedaily_top_article()
     a2_is_sciencedaily = sd_article is not None
 
+    lead_article = next(
+        (a for a in vrt_articles if len((a.get("text") or "").strip()) >= MIN_A1_CHARS),
+        vert_articles[0] if vrt_articles else none,
+    )
+
     articles: list[dict] = []
-    if vrt_articles:
-        articles.append(vrt_articles[0])
+    if lead_article:
+        articles.append(lead_article)
     if sd_article:
         articles.append(sd_article)
     elif len(vrt_articles) > 1:
-        articles.append(vrt_articles[1])
-    if len(vrt_articles) > 1:
-        articles.append(vrt_articles[-1])
+        extra = next(((a for a in vrt_articles if a is not lead_article), vrt_articles[1])
+        articles.append(extra)
+
+    remaining = [a for a in vrt_articles if a is not lead_article]
+    if remaining:
+        articles.append(remaining[-1])
 
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if articles and api_key:
