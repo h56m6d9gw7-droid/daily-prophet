@@ -6,7 +6,7 @@ on:
       image_path:
         description: "Pad naar cover (bijv. covers/2026-12-30.jpg of latest.png)"
         required: true
-        default: "latest.png"
+        default: "cover_today.png"
 
 jobs:
   detect:
@@ -21,7 +21,7 @@ jobs:
       - name: Detect duplicated regions
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python scripts/test_detect_dupes.py "${{ inputs.image_path }}"
+        run: python scripts/scripts/test_detect_dupes.py "${{ inputs.image_path }}"
       - name: Upload preview artifact
         uses: actions/upload-artifact@v4
         with:
