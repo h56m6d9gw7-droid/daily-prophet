@@ -26,4 +26,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dupe-box-preview
-          path: data/dupe_boxes_preview.png
+          path: scripts/data/dupe_boxes_preview.png
