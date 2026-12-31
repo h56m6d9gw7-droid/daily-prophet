@@ -113,6 +113,14 @@ def detect_boxes(image_path: Path, api_key: str) -> tuple[str, list[dict]]:
 
     raise RuntimeError(f"Geen model kon vakken teruggeven: {last_err}")
 
+def get_box_coords(b: dict) -> list | None:
+    coords = b.get("box_2d")
+    if not (isinstance(coords, list) and len(coords) == 4):
+        coords = b.get("box")
+    if isinstance(coords, list) and len(coords) == 4:
+        return coords
+    return None
+
 
 def main() -> None:
     if len(sys.argv) < 2:
