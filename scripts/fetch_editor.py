@@ -338,7 +338,7 @@ def main() -> None:
 
     lead_article = next(
         (a for a in vrt_articles if len((a.get("text") or "").strip()) >= MIN_A1_CHARS),
-        vert_articles[0] if vrt_articles else none,
+        vrt_articles[0] if vrt_articles else none,
     )
 
     articles: list[dict] = []
