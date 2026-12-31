@@ -3,27 +3,65 @@ name: Test Detect Duplicates
 on:
   workflow_dispatch:
     inputs:
-      image_path:
-        description: "Pad naar cover (bijv. covers/2026-12-30.jpg of latest.png)"
-        required: true
-        default: "cover_today.png"
+      dd_mm:
+        description: "Datum in covers/ als DD-MM (leeg = nieuwste)"
+        required: false
+        default: ""
+        type: string
 
 jobs:
   detect:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+
       - name: Install dependencies
         run: pip install pillow
-      - name: Detect duplicated regions
+
+      - name: Run duplicate detector for DD-MM
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python scripts/scripts/test_detect_dupes.py "${{ inputs.image_path }}"
-      - name: Upload preview artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: dupe-box-preview
-          path: scripts/data/dupe_boxes_preview.png
+          TARGET_DD_MM: ${{ inputs.dd_mm }}
+        run: |
+          python - <<'EOF'
+          import os
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          covers_dir = Path("covers")
+          target = os.environ.get("TARGET_DD_MM", "").strip()
+
+          if target:
+              if not re.fullmatch(r"\d{2}-\d{2}", target):
+                  raise ValueError(f"Ongeldig dd_mm formaat: '{target}' (verwacht DD-MM)")
+              cover_path = covers_dir / f"{target}.jpg"
+              if not cover_path.exists():
+                  raise FileNotFoundError(f"Cover niet gevonden: {cover_path}")
+          else:
+              candidates = []
+              for p in covers_dir.glob("*.jpg"):
+                  m = re.fullmatch(r"(\d{2})-(\d{2})", p.stem)
+                  if m:
+                      mm, dd = int(m.group(2)), int(m.group(1))
+                      candidates.append(((mm, dd), p))
+              if not candidates:
+                  raise FileNotFoundError("Geen dd-mm.jpg gevonden in covers/")
+              candidates.sort(key=lambda item: item[0])
+              _, cover_path = candidates[-1]
+
+          edition_path = cover_path.with_suffix(".json")
+          cmd = [sys.executable, "scripts/scripts/test_detect_dupes.py", str(cover_path)]
+          if edition_path.exists():
+              cmd.append(str(edition_path))
+              print(f"Gebruik cover + JSON: {cover_path} & {edition_path}")
+          else:
+              print(f"Gebruik alleen cover (geen JSON): {cover_path}")
+
+          subprocess.run(cmd, check=True)
+          EOF
