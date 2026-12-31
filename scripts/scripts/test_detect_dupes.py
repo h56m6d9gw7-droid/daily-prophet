@@ -95,7 +95,7 @@ def detect_boxes(image_path: Path, api_key: str) -> tuple[str, list[dict]]:
             )
             with urllib.request.urlopen(req, timeout=45) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-           raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+            raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
             cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.S)
             try:
                 parsed = json.loads(cleaned)
