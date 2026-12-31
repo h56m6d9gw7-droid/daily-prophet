@@ -68,6 +68,13 @@ def main() -> None:
                     for p in soup.select("article p, main p")
                     if len(p.get_text(" ", strip=True)) > 40
                 ]
+                if not paragraphs:
+                    all_p = [
+                        p.get_text(" ", strip=True)
+                        for p in soup.find_all("p")
+                        if len(p.get_text(" ", strip=True)) > 40
+                    ]
+                    print(f"    DEBUG [{idx:02d}]: len_html={len(html)}, article/main p=0, all p={len(all_p)}")
                 if paragraphs:
                     body_text = " ".join(paragraphs)
                     source = "html"
