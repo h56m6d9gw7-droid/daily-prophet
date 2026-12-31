@@ -1,0 +1,29 @@
+name: Test Detect Duplicates
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_path:
+        description: "Pad naar cover (bijv. covers/2026-12-30.jpg of latest.png)"
+        required: true
+        default: "latest.png"
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install pillow
+      - name: Detect duplicated regions
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python scripts/test_detect_dupes.py "${{ inputs.image_path }}"
+      - name: Upload preview artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dupe-box-preview
+          path: data/dupe_boxes_preview.png
