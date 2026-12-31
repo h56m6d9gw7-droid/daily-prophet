@@ -11,40 +11,11 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = ROOT / "data" / "dupe_boxes_preview.png"
+DEFAULT_MODEL = "gemini-3-flash-preview"
 
 BLOCKED_MODEL_PARTS = (
     "tts", "audio", "image", "imagen", "veo", "embedding", "aqa", "lyria",
 )
-
-
-def list_vision_models(api_key: str) -> list[str]:
-    url = f"https://generativelanguage.googleapis.com/v1beta/models?key={urllib.parse.quote(api_key)}"
-    with urllib.request.urlopen(url, timeout=20) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-
-    usable = []
-    for m in data.get("models", []):
-        methods = m.get("supportedGenerationMethods", [])
-        name = m.get("name", "").replace("models/", "")
-        if "generateContent" not in methods or not name:
-            continue
-        low = name.lower()
-        if any(bad in low for bad in BLOCKED_MODEL_PARTS):
-            continue
-        usable.append(name)
-
-    def rank(name: str) -> tuple[int, str]:
-        low = name.lower()
-        if "2.5-flash" in low and "lite" not in low:
-            return (0, name)
-        if "flash-latest" in low:
-            return (1, name)
-        if "flash" in low:
-            return (2, name)
-        return (3, name)
-
-    usable.sort(key=rank)
-    return usable
 
 
 def get_box_coords(b: dict) -> list[int] | None:
@@ -101,7 +72,7 @@ def detect_boxes(image_path: Path, api_key: str) -> tuple[str, list[dict]]:
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=45) as resp:
+            with urllib.request.urlopen(req, timeout=60) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
             cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.S)
