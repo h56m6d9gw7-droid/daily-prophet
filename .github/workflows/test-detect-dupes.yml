@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       dd_mm:
-        description: "Datum in covers/ als DD-MM (leeg = nieuwste)"
+        description: "Datum in covers/ als MM-DD (leeg = nieuwste)"
         required: false
         default: ""
         type: string
@@ -25,7 +25,7 @@ jobs:
       - name: Run duplicate detector for DD-MM
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          TARGET_DD_MM: ${{ inputs.dd_mm }}
+          TARGET_MM_DD: ${{ inputs.mm_dd }}
         run: |
           python - <<'EOF'
           import os
@@ -35,11 +35,11 @@ jobs:
           from pathlib import Path
 
           covers_dir = Path("covers")
-          target = os.environ.get("TARGET_DD_MM", "").strip()
+          target = os.environ.get("TARGET_MM_DD", "").strip()
 
           if target:
               if not re.fullmatch(r"\d{2}-\d{2}", target):
-                  raise ValueError(f"Ongeldig dd_mm formaat: '{target}' (verwacht DD-MM)")
+                  raise ValueError(f"Ongeldig mm_dd formaat: '{target}' (verwacht MM-DD)")
               cover_path = covers_dir / f"{target}.jpg"
               if not cover_path.exists():
                   raise FileNotFoundError(f"Cover niet gevonden: {cover_path}")
@@ -49,9 +49,9 @@ jobs:
                   m = re.fullmatch(r"(\d{2})-(\d{2})", p.stem)
                   if m:
                       mm, dd = int(m.group(2)), int(m.group(1))
-                      candidates.append(((mm, dd), p))
+                      candidates.append(((dd, mm), p))
               if not candidates:
-                  raise FileNotFoundError("Geen dd-mm.jpg gevonden in covers/")
+                  raise FileNotFoundError("Geen mm-dd.jpg gevonden in covers/")
               candidates.sort(key=lambda item: item[0])
               _, cover_path = candidates[-1]
 
