@@ -1,0 +1,29 @@
+name: Check VRT Lengths
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-lengths:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install beautifulsoup4
+      - name: Run VRT length check
+        run: python scripts/check_vrt_lengths.py
+      - name: Commit vrt_lengths.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/vrt_lengths.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Update vrt_lengths.json"
+            git push
+          fi
