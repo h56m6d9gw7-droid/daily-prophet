@@ -1,3 +1,5 @@
+import base64
+import io
 import json
 import os
 import re
@@ -45,6 +47,14 @@ def list_vision_models(api_key: str) -> list[str]:
     return usable
 
 
+def get_box_coords(b: dict) -> list[int] | None:
+    for key in ("box_2d", "box"):
+        coords = b.get(key)
+        if isinstance(coords, list) and len(coords) == 4:
+            return coords
+    return None
+
+
 def detect_boxes(image_path: Path, api_key: str) -> tuple[str, list[dict]]:
     models = list_vision_models(api_key)
     if not models:
@@ -52,12 +62,10 @@ def detect_boxes(image_path: Path, api_key: str) -> tuple[str, list[dict]]:
 
     with Image.open(image_path) as im:
         rgb = im.convert("RGB")
-        # Verklein licht voor snelle inspectie als het bestand erg groot is
         rgb.thumbnail((1400, 1800))
-        import io
         buf = io.BytesIO()
         rgb.save(buf, format="JPEG", quality=85)
-        img_b64 = __import__("base64").b64encode(buf.getvalue()).decode("ascii")
+        img_b64 = base64.b64encode(buf.getvalue()).decode("ascii")
 
     prompt = (
         "Inspect this newspaper cover for duplicated, near-identical, or garbled/repeated "
@@ -66,7 +74,7 @@ def detect_boxes(image_path: Path, api_key: str) -> tuple[str, list[dict]]:
         "column if one clearly stands out. Return ONLY valid JSON in this exact format:\n"
         '{"boxes": [{"box_2d": [ymin, xmin, ymax, xmax], "reason": "short note"}]}\n'
         "Use normalized integer coordinates from 0 to 1000. "
-        "Only return {\"boxes\": []} if the page looks completely clean."
+        'Only return {"boxes": []} if the page looks completely clean.'
     )
 
     payload = {
@@ -102,8 +110,9 @@ def detect_boxes(image_path: Path, api_key: str) -> tuple[str, list[dict]]:
             except json.JSONDecodeError:
                 print(f"[{model}] Geen geldige JSON; raw: {raw_text[:400]!r}")
                 continue
+
             boxes = parsed.get("boxes") if isinstance(parsed, dict) else []
-            valid = [b for b in boxes if isinstance(b, dict) and len(b.get("box_2d", [])) == 4]
+            valid = [b for b in boxes if isinstance(b, dict) and get_box_coords(b) is not None]
             if not valid:
                 print(f"[{model}] 0 boxes; raw: {raw_text[:400]!r}")
             return model, valid
@@ -112,14 +121,6 @@ def detect_boxes(image_path: Path, api_key: str) -> tuple[str, list[dict]]:
             print(f"Poging mislukt op {model}: {type(exc).__name__}: {exc}")
 
     raise RuntimeError(f"Geen model kon vakken teruggeven: {last_err}")
-
-def get_box_coords(b: dict) -> list | None:
-    coords = b.get("box_2d")
-    if not (isinstance(coords, list) and len(coords) == 4):
-        coords = b.get("box")
-    if isinstance(coords, list) and len(coords) == 4:
-        return coords
-    return None
 
 
 def main() -> None:
@@ -144,7 +145,10 @@ def main() -> None:
         draw = ImageDraw.Draw(canvas)
 
         for i, b in enumerate(boxes, start=1):
-            ymin, xmin, ymax, xmax = [int(v) for v in b["box_2d"]]
+            coords = get_box_coords(b)
+            if not coords:
+                continue
+            ymin, xmin, ymax, xmax = [int(v) for v in coords]
             x0 = max(0, min(w - 1, int(xmin / 1000 * w)))
             y0 = max(0, min(h - 1, int(ymin / 1000 * h)))
             x1 = max(0, min(w, int(xmax / 1000 * w)))
