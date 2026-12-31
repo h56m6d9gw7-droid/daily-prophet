@@ -59,12 +59,14 @@ def detect_boxes(image_path: Path, api_key: str) -> tuple[str, list[dict]]:
         rgb.save(buf, format="JPEG", quality=85)
         img_b64 = __import__("base64").b64encode(buf.getvalue()).decode("ascii")
 
-    prompt = (
-        "Inspect this newspaper page for duplicated, near-identical, or repeated columns/articles "
-        "side by side or nearby. Return ONLY valid JSON in this exact format:\n"
+   prompt = (
+        "Inspect this newspaper cover for duplicated, near-identical, or garbled/repeated "
+        "text columns or paragraphs side by side or nearby (for example, the same article body "
+        "appearing twice in adjacent columns). Also flag the single most suspicious repeated "
+        "column if one clearly stands out. Return ONLY valid JSON in this exact format:\n"
         '{"boxes": [{"box_2d": [ymin, xmin, ymax, xmax], "reason": "short note"}]}\n'
         "Use normalized integer coordinates from 0 to 1000. "
-        "If there are no clear duplicates, return {\"boxes\": []}."
+        "Only return {\"boxes\": []} if the page looks completely clean."
     )
 
     payload = {
@@ -93,11 +95,18 @@ def detect_boxes(image_path: Path, api_key: str) -> tuple[str, list[dict]]:
             )
             with urllib.request.urlopen(req, timeout=45) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-            raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+           raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
             cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.S)
-            parsed = json.loads(cleaned)
+            try:
+                parsed = json.loads(cleaned)
+            except json.JSONDecodeError:
+                print(f"[{model}] Geen geldige JSON; raw: {raw_text[:400]!r}")
+                continue
             boxes = parsed.get("boxes") if isinstance(parsed, dict) else []
-            return model, [b for b in boxes if isinstance(b, dict) and len(b.get("box_2d", [])) == 4]
+            valid = [b for b in boxes if isinstance(b, dict) and len(b.get("box_2d", [])) == 4]
+            if not valid:
+                print(f"[{model}] 0 boxes; raw: {raw_text[:400]!r}")
+            return model, valid
         except Exception as exc:
             last_err = exc
             print(f"Poging mislukt op {model}: {type(exc).__name__}: {exc}")
