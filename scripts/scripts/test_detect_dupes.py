@@ -13,10 +13,6 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUT = ROOT / "data" / "dupe_boxes_preview.png"
 DEFAULT_MODEL = "gemini-3-flash-preview"
 
-BLOCKED_MODEL_PARTS = (
-    "tts", "audio", "image", "imagen", "veo", "embedding", "aqa", "lyria",
-)
-
 
 def get_box_coords(b: dict) -> list[int] | None:
     for key in ("box_2d", "box"):
@@ -26,8 +22,33 @@ def get_box_coords(b: dict) -> list[int] | None:
     return None
 
 
-def detect_boxes(image_path: Path, api_key: str, model: str = DEFAULT_MODEL) -> tuple[str, list[dict]]:
-  
+def select_patches(boxes: list[dict], max_patches: int = 3) -> list[dict]:
+    coords = []
+    for b in boxes:
+        raw = get_box_coords(b)
+        if raw is not None:
+            ymin, xmin, ymax, xmax = [int(v) for v in raw]
+            coords.append((ymin, xmin, ymax, xmax, b))
+
+    picked = []
+    for ymin, xmin, ymax, xmax, b in coords:
+        is_pair_dup = False
+        for py0, px0, py1, px1, _ in picked:
+            ov_y = max(0, min(ymax, py1) - max(ymin, py0))
+            min_h = max(1, min(ymax - ymin, py1 - py0))
+            if ov_y / min_h > 0.65 and abs(xmin - px0) > 80:
+                is_pair_dup = True
+                break
+        if is_pair_dup:
+            continue
+        picked.append((ymin, xmin, ymax, xmax, b))
+        if len(picked) >= max_patches:
+            break
+
+    return [item[4] for item in picked]
+
+
+def detect_boxes(image_path: Path, api_key: str, model: str = DEFAULT_MODEL) -> tuple[str, list[dict], list[dict]]:
     with Image.open(image_path) as im:
         rgb = im.convert("RGB")
         rgb.thumbnail((1400, 1800))
@@ -52,69 +73,41 @@ def detect_boxes(image_path: Path, api_key: str, model: str = DEFAULT_MODEL) -> 
                 {"text": prompt},
             ]
         }],
-        "generationConfig": {"responseMimeType": "application/json"},
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "temperature": 0.1,
+        },
     }
     body = json.dumps(payload).encode("utf-8")
 
-    last_err = None
-    for model in models[:4]:
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{model}:generateContent?key={urllib.parse.quote(api_key)}"
-        )
-        try:
-            req = urllib.request.Request(
-                url,
-                data=body,
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
-            cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.S)
-            try:
-                parsed = json.loads(cleaned)
-            except json.JSONDecodeError:
-                print(f"[{model}] Geen geldige JSON; raw: {raw_text[:400]!r}")
-                continue
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model}:generateContent?key={urllib.parse.quote(api_key)}"
+    )
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
 
-            boxes = parsed.get("boxes") if isinstance(parsed, dict) else []
-            valid = [b for b in boxes if isinstance(b, dict) and get_box_coords(b) is not None]
-            if not valid:
-                print(f"[{model}] 0 boxes; raw: {raw_text[:400]!r}")
-            return model, valid
-        except Exception as exc:
-            last_err = exc
-            print(f"Poging mislukt op {model}: {type(exc).__name__}: {exc}")
+    raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.S)
+    try:
+        parsed = json.loads(cleaned)
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"[{model}] Geen geldige JSON; raw: {raw_text[:400]!r}") from exc
 
-    raise RuntimeError(f"Geen model kon vakken teruggeven: {last_err}")
+    boxes = parsed.get("boxes") if isinstance(parsed, dict) else []
+    valid = [b for b in boxes if isinstance(b, dict) and get_box_coords(b) is not None]
+    if not valid:
+        print(f"[{model}] 0 boxes; raw: {raw_text[:400]!r}")
 
-def select_patches(boxes: list[dict], max_patches: int = 3) -> list[dict]:
-    coords = []
-    for b in boxes:
-        raw = b.get("box_2d") or b.get("box")
-        if isinstance(raw, list) and len(raw) == 4:
-            ymin, xmin, ymax, xmax = [int(v) for v in raw]
-            coords.append((ymin, xmin, ymax, xmax, b))
+    selected = select_patches(valid, max_patches=3)
+    return model, valid, selected
 
-    picked = []
-    for ymin, xmin, ymax, xmax, b in coords:
-        # Check of dit vak een "buur-paar" is met een al gekozen vak op dezelfde hoogte
-        is_pair_dup = False
-        for py0, px0, py1, px1, _ in picked:
-            ov_y = max(0, min(ymax, py1) - max(ymin, py0))
-            min_h = max(1, min(ymax - ymin, py1 - py0))
-            if ov_y / min_h > 0.65 and abs(xmin - px0) > 80:
-                is_pair_dup = True
-                break
-        if is_pair_dup:
-            continue
-        picked.append((ymin, xmin, ymax, xmax, b))
-        if len(picked) >= max_patches:
-            break
-
-    return [item[4] for item in picked]
 
 def main() -> None:
     if len(sys.argv) < 2:
@@ -125,12 +118,14 @@ def main() -> None:
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY ontbreekt.")
 
+    model_name = os.environ.get("GEMINI_DETECT_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+
     src = Path(sys.argv[1])
     if not src.exists():
         raise FileNotFoundError(f"Bestand niet gevonden: {src}")
 
-    model, boxes = detect_boxes(src, api_key)
-    print(f"Model: {model} | Gevonden vakken: {len(boxes)}")
+    model, raw_boxes, boxes = detect_boxes(src, api_key, model=model_name)
+    print(f"Model: {model} | Ruwe vakken: {len(raw_boxes)} | Gekozen vakken: {len(boxes)}")
 
     with Image.open(src) as im:
         canvas = im.convert("RGB")
