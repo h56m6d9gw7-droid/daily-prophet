@@ -347,7 +347,7 @@ def main() -> None:
     if sd_article:
         articles.append(sd_article)
     elif len(vrt_articles) > 1:
-        extra = next(((a for a in vrt_articles if a is not lead_article), vrt_articles[1])
+        extra = next((a for a in vrt_articles if a is not lead_article), vrt_articles[1])
         articles.append(extra)
 
     remaining = [a for a in vrt_articles if a is not lead_article]
