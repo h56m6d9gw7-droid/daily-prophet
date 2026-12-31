@@ -26,11 +26,8 @@ def get_box_coords(b: dict) -> list[int] | None:
     return None
 
 
-def detect_boxes(image_path: Path, api_key: str) -> tuple[str, list[dict]]:
-    models = list_vision_models(api_key)
-    if not models:
-        raise RuntimeError("Geen geschikte Gemini-modellen gevonden op deze key.")
-
+def detect_boxes(image_path: Path, api_key: str, model: str = DEFAULT_MODEL) -> tuple[str, list[dict]]:
+  
     with Image.open(image_path) as im:
         rgb = im.convert("RGB")
         rgb.thumbnail((1400, 1800))
