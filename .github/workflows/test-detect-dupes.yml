@@ -65,3 +65,11 @@ jobs:
 
           subprocess.run(cmd, check=True)
           EOF
+          
+      - name: Upload preview artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dupe-boxes-preview-${{ inputs.mm_dd || 'latest' }}
+          path: scripts/data/dupe_boxes_preview.png
+          if-no-files-found: warn
